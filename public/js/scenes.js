@@ -30,114 +30,133 @@ export const TOWER = { x: 560, w: 480, floors: { ph: [120, 162], 7: [610, 640], 
 
 export function buildingSVG() {
   seed = 11;
-  const sky = skyAt(), X = TOWER.x, W = TOWER.w;
+  const sky = skyAt(), X = TOWER.x, W = TOWER.w, F = TOWER.floors;
   let stars = '';
-  for (let k = 0; k < 90; k++) stars += `<circle class="twinkle" style="animation-delay:${(rnd() * 6).toFixed(1)}s" cx="${(rnd() * 1600).toFixed(0)}" cy="${(rnd() * 520).toFixed(0)}" r="${(rnd() * 1.3 + 0.3).toFixed(1)}" fill="#fff"/>`;
-  // ordinary floors: window grid
+  for (let k = 0; k < 60; k++) stars += `<circle class="twinkle" style="animation-delay:${(rnd() * 6).toFixed(1)}s" cx="${(rnd() * 1600).toFixed(0)}" cy="${(rnd() * 460).toFixed(0)}" r="${(rnd() * 1 + 0.3).toFixed(1)}" fill="#fff" opacity=".8"/>`;
+  // facade: limestone piers with recessed glass; warm offices lit at random
+  const bays = 12, bw = W / bays;
+  const piers = Array.from({ length: bays + 1 }, (_, k) => `<rect x="${(X + k * bw - 5).toFixed(1)}" y="162" width="10" height="658" fill="url(#pier)"/>`).join('');
   let wins = '';
-  const cols = 14, cw = W / cols;
-  for (let y = 162; y < 582; y += 20) for (let c = 0; c < cols; c++) {
-    const lit = rnd() < 0.28 * sky.lit + 0.05;
-    wins += `<rect class="${lit && rnd() > 0.7 ? 'flick' : ''}" style="animation-delay:${(rnd() * 12).toFixed(1)}s" x="${(X + c * cw + 4).toFixed(1)}" y="${y + 4}" width="${(cw - 8).toFixed(1)}" height="12" fill="${lit ? (rnd() > 0.5 ? '#ffd98a' : '#cfe6ff') : 'rgba(10,20,40,.55)'}" opacity="${lit ? 0.85 : 1}"/>`;
+  for (let y = 166; y < 582; y += 18) for (let c = 0; c < bays; c++) {
+    const lit = rnd() < 0.22 * sky.lit + 0.05;
+    wins += `<rect class="${lit && rnd() > 0.75 ? 'flick' : ''}" style="animation-delay:${(rnd() * 12).toFixed(1)}s" x="${(X + c * bw + 8).toFixed(1)}" y="${y}" width="${(bw - 16).toFixed(1)}" height="12" fill="${lit ? 'url(#warm)' : 'url(#dark)'}"/>`;
   }
-  const band = (id, [a, b], label, sub, fill = 'litWin', people = 7) => {
+  const spandrels = Array.from({ length: 24 }, (_, k) => `<rect x="${X}" y="${178 + k * 18}" width="${W}" height="2" fill="#000" opacity=".35"/>`).join('');
+  const band = (id, [a, b], n, label, sub) => {
     let w = '', ppl = '';
-    for (let c = 0; c < cols; c++) w += `<rect x="${(X + c * cw + 3).toFixed(1)}" y="${a + 4}" width="${(cw - 6).toFixed(1)}" height="${b - a - 8}" fill="url(#${fill})"/>`;
-    for (let k = 0; k < people; k++) {
-      const px = X + 20 + rnd() * (W - 60);
-      ppl += `<g class="walker" style="animation-duration:${(8 + rnd() * 10).toFixed(1)}s;animation-delay:-${(rnd() * 10).toFixed(1)}s;--dx:${(rnd() * 160 - 80).toFixed(0)}px"><circle cx="${px.toFixed(0)}" cy="${b - 16}" r="3.4" fill="#2a1e1a" opacity=".75"/><rect x="${(px - 4).toFixed(0)}" y="${b - 13}" width="8" height="10" rx="3" fill="#2a1e1a" opacity=".75"/></g>`;
+    for (let c = 0; c < bays; c++) w += `<rect x="${(X + c * bw + 8).toFixed(1)}" y="${a + 4}" width="${(bw - 16).toFixed(1)}" height="${b - a - 8}" fill="url(#office)"/>`;
+    for (let k = 0; k < 5; k++) {
+      const px = X + 30 + rnd() * (W - 70);
+      ppl += `<g class="walker" style="animation-duration:${(9 + rnd() * 10).toFixed(1)}s;animation-delay:-${(rnd() * 10).toFixed(1)}s;--dx:${(rnd() * 140 - 70).toFixed(0)}px"><circle cx="${px.toFixed(0)}" cy="${b - 15}" r="3" fill="#2a1f18" opacity=".7"/><rect x="${(px - 3.5).toFixed(0)}" y="${b - 12}" width="7" height="9" rx="3" fill="#2a1f18" opacity=".7"/></g>`;
     }
-    return `<g class="fband" data-go="${id}" tabindex="0" role="button" aria-label="Go to ${label}">
-      <rect x="${X}" y="${a}" width="${W}" height="${b - a}" fill="#0b1320"/>${w}${ppl}
-      <rect class="alarm" x="${X}" y="${a}" width="${W}" height="${b - a}" fill="#ff3344" opacity="0"/>
-      <rect class="hover" x="${X}" y="${a}" width="${W}" height="${b - a}" fill="none" stroke="#9fd0ff" stroke-width="2" opacity="0"/>
-      <text x="${X + 10}" y="${(a + b) / 2 + 5}" class="band-txt">${label}</text><text x="${X + W - 10}" y="${(a + b) / 2 + 5}" class="band-sub" text-anchor="end">${sub}</text></g>`;
+    return `<g class="fband" data-go="${id}" data-n="${n}" tabindex="0" role="button" aria-label="Floor ${n}, ${label}">
+      <rect x="${X}" y="${a}" width="${W}" height="${b - a}" fill="#0d1420"/>${w}${ppl}
+      <rect class="hover" x="${X - 2}" y="${a}" width="${W + 4}" height="${b - a}" fill="rgba(201,169,106,.12)" stroke="#d8bd84" stroke-width="1.5" opacity="0"/>
+      <g class="plaque"><rect x="${X - 44}" y="${a + 5}" width="34" height="${b - a - 10}" rx="3" fill="#0b111b" stroke="#8c7347"/><text x="${X - 27}" y="${(a + b) / 2 + 5}" text-anchor="middle" class="fl-num">${n}</text></g>
+      <circle class="alarm-dot" cx="${X + W + 16}" cy="${(a + b) / 2}" r="4.5" fill="#e8c87a"/>
+      <text x="${X + W + 28}" y="${(a + b) / 2 + 4}" class="fl-name">${label}</text></g>`;
   };
   let cars = '';
-  const carCol = ['#d94848', '#e0e0e0', '#3a6ea5', '#f2c94c', '#2b2b2b', '#58a55c'];
-  for (let k = 0; k < 7; k++) {
-    const dir = k % 2 ? 'rtl' : 'ltr', y = dir === 'ltr' ? 948 : 918, col = carCol[k % carCol.length];
-    cars += `<g class="car ${dir}" style="animation-duration:${(7 + rnd() * 8).toFixed(1)}s;animation-delay:-${(rnd() * 12).toFixed(1)}s">
-      <rect x="0" y="${y}" width="58" height="16" rx="6" fill="${col}"/><rect x="12" y="${y - 9}" width="32" height="12" rx="5" fill="${col}"/><rect x="16" y="${y - 7}" width="24" height="8" rx="3" fill="#9cc7e8" opacity=".7"/>
-      <circle cx="13" cy="${y + 16}" r="5" fill="#111"/><circle cx="45" cy="${y + 16}" r="5" fill="#111"/>
-      <path d="${dir === 'ltr' ? `M58 ${y + 5} l70 -8 v22z` : `M0 ${y + 5} l-70 -8 v22z`}" fill="url(#beam)" opacity="${sky.lit}"/></g>`;
+  const carCol = ['#1d2533', '#5a5f66', '#0f1a2b', '#7a6a55', '#2b2b2b', '#c9c6be'];
+  for (let k = 0; k < 6; k++) {
+    const dir = k % 2 ? 'rtl' : 'ltr', y = dir === 'ltr' ? 950 : 922, col = carCol[k % carCol.length];
+    cars += `<g class="car ${dir}" style="animation-duration:${(9 + rnd() * 8).toFixed(1)}s;animation-delay:-${(rnd() * 12).toFixed(1)}s">
+      <rect x="0" y="${y}" width="66" height="14" rx="5" fill="${col}"/><path d="M14 ${y} l8 -10 h24 l10 10z" fill="${col}"/><path d="M18 ${y - 1} l6 -7 h20 l7 7z" fill="#9cb6cc" opacity=".45"/>
+      <circle cx="15" cy="${y + 14}" r="5" fill="#0a0a0a"/><circle cx="51" cy="${y + 14}" r="5" fill="#0a0a0a"/>
+      <path d="${dir === 'ltr' ? `M66 ${y + 5} l80 -8 v22z` : `M0 ${y + 5} l-80 -8 v22z`}" fill="url(#beam)" opacity="${sky.lit * 0.8}"/></g>`;
   }
   let lamps = '';
-  for (let x = 80; x < 1600; x += 220) lamps += `<rect x="${x}" y="830" width="4" height="62" fill="#1c222b"/><rect x="${x - 10}" y="828" width="24" height="5" rx="2" fill="#1c222b"/><circle cx="${x + 2}" cy="838" r="38" fill="url(#lampGlow)" opacity="${sky.lit}"/>`;
-  return `<svg class="city" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMax slice" aria-hidden="false">
+  for (let x = 90; x < 1600; x += 240) lamps += `<rect x="${x}" y="828" width="3" height="64" fill="#11151b"/><path d="M${x - 8} 828 h19 l-4 -8 h-11z" fill="#1a1f26"/><circle cx="${x + 1.5}" cy="832" r="44" fill="url(#lampGlow)" opacity="${sky.lit * 0.8}"/>`;
+  const flag = (x, col, d) => `<g><rect x="${x}" y="760" width="3" height="70" fill="#b9b2a2"/><path class="flag" style="animation-delay:${d}s" d="M${x + 3} 762 q16 -4 30 2 q-2 9 0 18 q-14 -6 -30 -2z" fill="${col}"/></g>`;
+  const t1 = 120, t2 = 82, t3 = 52;
+  return `<svg class="city" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMax slice">
   <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky.top}"/><stop offset="1" stop-color="${sky.bot}"/></linearGradient>
-    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#16223a"/><stop offset=".55" stop-color="#22324f"/><stop offset="1" stop-color="#0f1728"/></linearGradient>
-    <linearGradient id="litWin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe7a8"/><stop offset="1" stop-color="#f3b860"/></linearGradient>
-    <linearGradient id="phWin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3c4"/><stop offset="1" stop-color="#e8a948"/></linearGradient>
-    <radialGradient id="lampGlow"><stop offset="0" stop-color="#ffd98a" stop-opacity=".55"/><stop offset="1" stop-color="#ffd98a" stop-opacity="0"/></radialGradient>
-    <linearGradient id="beam" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff6c8" stop-opacity=".55"/><stop offset="1" stop-color="#fff6c8" stop-opacity="0"/></linearGradient>
-    <clipPath id="tickClip"><rect x="${X}" y="586" width="${W}" height="24"/></clipPath>
-    <linearGradient id="execWin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6e7c8"/><stop offset="1" stop-color="#c89a5a"/></linearGradient>
-    <linearGradient id="labWin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d4f1ff"/><stop offset="1" stop-color="#7cc3e8"/></linearGradient>
-    <linearGradient id="logWin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e3ffe9"/><stop offset="1" stop-color="#8fd6a3"/></linearGradient>
-    <linearGradient id="scWin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd6c2"/><stop offset="1" stop-color="#e0704a"/></linearGradient>
-    <linearGradient id="sweep" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".13"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-    <clipPath id="towerClip"><rect x="${X}" y="120" width="${W}" height="700"/></clipPath>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky.name === 'day' ? '#4a6f99' : sky.name === 'night' ? '#050a16' : '#1d2547'}"/><stop offset=".7" stop-color="${sky.name === 'day' ? '#a9c3db' : sky.name === 'night' ? '#121d36' : '#8a5a55'}"/><stop offset="1" stop-color="${sky.name === 'day' ? '#d8e2ea' : sky.name === 'night' ? '#1c2a45' : '#d29a6a'}"/></linearGradient>
+    <linearGradient id="pier" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8f8778"/><stop offset=".45" stop-color="#ddd5c4"/><stop offset="1" stop-color="#9c9483"/></linearGradient>
+    <linearGradient id="stone" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8b8374"/><stop offset=".5" stop-color="#cfc6b3"/><stop offset="1" stop-color="#7d7667"/></linearGradient>
+    <linearGradient id="granite" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#26272a"/><stop offset="1" stop-color="#121315"/></linearGradient>
+    <linearGradient id="brass" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7a5e2e"/><stop offset=".5" stop-color="#e6cb8c"/><stop offset="1" stop-color="#7a5e2e"/></linearGradient>
+    <linearGradient id="warm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9bd"/><stop offset="1" stop-color="#d9a45c"/></linearGradient>
+    <linearGradient id="dark" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1b2a40"/><stop offset="1" stop-color="#0c1421"/></linearGradient>
+    <linearGradient id="office" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff1d2"/><stop offset=".6" stop-color="#eac58a"/><stop offset="1" stop-color="#b48a52"/></linearGradient>
+    <linearGradient id="phWin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6d8"/><stop offset="1" stop-color="#e2b467"/></linearGradient>
+    <linearGradient id="uplight" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ffe3a6" stop-opacity=".55"/><stop offset="1" stop-color="#ffe3a6" stop-opacity="0"/></linearGradient>
+    <radialGradient id="lampGlow"><stop offset="0" stop-color="#ffdca0" stop-opacity=".5"/><stop offset="1" stop-color="#ffdca0" stop-opacity="0"/></radialGradient>
+    <radialGradient id="doorGlow"><stop offset="0" stop-color="#ffe2a8" stop-opacity=".55"/><stop offset="1" stop-color="#ffe2a8" stop-opacity="0"/></radialGradient>
+    <linearGradient id="beam" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff6c8" stop-opacity=".45"/><stop offset="1" stop-color="#fff6c8" stop-opacity="0"/></linearGradient>
+    <linearGradient id="sweep" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".09"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <clipPath id="tickClip"><rect x="${X + 10}" y="588" width="${W - 20}" height="20"/></clipPath>
+    <clipPath id="towerClip"><rect x="${X}" y="${t3}" width="${W}" height="${820 - t3}"/></clipPath>
   </defs>
   <rect width="1600" height="1000" fill="url(#sky)"/>
   <g opacity="${sky.stars}">${stars}</g>
-  ${sky.sun ? `<circle cx="1320" cy="${sky.name === 'day' ? 140 : 460}" r="46" fill="#fff1c2" opacity=".85"/>` : '<circle cx="1320" cy="150" r="30" fill="#f3f0e6"/><circle cx="1332" cy="142" r="28" fill="' + sky.top + '"/>'}
-  <g class="clouds"><ellipse class="cloud" cx="200" cy="160" rx="120" ry="22" fill="#fff" opacity=".07"/><ellipse class="cloud c2" cx="1000" cy="90" rx="160" ry="20" fill="#fff" opacity=".06"/></g>
-  <g opacity=".75">${skyline(890, 180, 430, '#0c1426', '#ffd98a', 6)}</g>
-  <g>${skyline(890, 90, 260, '#0a0f1c', '#cfe6ff', 4)}</g>
-  <!-- tower -->
-  <path d="M${X + 40} 120 L${X + 90} 60 L${X + W - 90} 60 L${X + W - 40} 120Z" fill="#0f1728"/>
-  <rect x="${X + W / 2 - 3}" y="6" width="6" height="56" fill="#1c2638"/><circle class="beacon-light" cx="${X + W / 2}" cy="6" r="5" fill="#ff3344"/>
-  <text x="${X + W / 2}" y="104" text-anchor="middle" class="crown-txt">QUANT OFFICE</text>
-  <rect x="${X}" y="120" width="${W}" height="770" fill="url(#glass)"/>
-  ${wins}
-  <rect x="${X - 3}" y="60" width="3" height="830" fill="#9fd0ff" opacity=".35"/><rect x="${X + W}" y="60" width="3" height="830" fill="#9fd0ff" opacity=".2"/>
-  <path d="M${X + 40} 120 L${X + 90} 60 L${X + W - 90} 60 L${X + W - 40} 120" fill="none" stroke="#ffd98a" stroke-width="2" opacity=".7"/>
+  ${sky.sun ? `<circle cx="1330" cy="${sky.name === 'day' ? 150 : 470}" r="40" fill="#fff3d6" opacity=".7"/>` : '<circle cx="1330" cy="150" r="26" fill="#efeadc" opacity=".9"/><circle cx="1341" cy="143" r="24" fill="#08101f"/>'}
+  <g opacity=".55">${skyline(890, 200, 460, '#16203a', '#e9c98d', 4)}</g>
+  <g opacity=".9">${skyline(890, 110, 280, '#0c1324', '#d7e3f2', 3)}</g>
+  <!-- up-lighting on the facade -->
+  <rect x="${X - 40}" y="${t3}" width="${W + 80}" height="${820 - t3}" fill="url(#uplight)" opacity="${0.25 + sky.lit * 0.2}"/>
+  <!-- art deco crown: three setbacks and a spire -->
+  <rect x="${X + W / 2 - 2}" y="0" width="4" height="${t3 - 18}" fill="url(#brass)"/><circle class="beacon-light" cx="${X + W / 2}" cy="2" r="3.5" fill="#ff4d4d"/>
+  <path d="M${X + 200} ${t3} L${X + W / 2} ${t3 - 22} L${X + W - 200} ${t3}Z" fill="url(#brass)" opacity=".9"/>
+  <rect x="${X + 200}" y="${t3}" width="${W - 400}" height="${t2 - t3}" fill="url(#stone)"/>
+  ${Array.from({ length: 7 }, (_, k) => `<rect x="${X + 212 + k * (W - 424) / 6.6}" y="${t3 + 6}" width="8" height="${t2 - t3 - 6}" fill="url(#brass)" opacity=".85"/>`).join('')}
+  <rect x="${X + 120}" y="${t2}" width="${W - 240}" height="${t1 - t2}" fill="url(#stone)"/>
+  ${Array.from({ length: 10 }, (_, k) => `<rect x="${X + 134 + k * (W - 268) / 9.4}" y="${t2 + 8}" width="14" height="${t1 - t2 - 12}" fill="url(#warm)" opacity="${0.55 + sky.lit * 0.35}"/>`).join('')}
+  <rect x="${X + 120}" y="${t2 - 3}" width="${W - 240}" height="3" fill="url(#brass)"/><rect x="${X + 200}" y="${t3 - 3}" width="${W - 400}" height="3" fill="url(#brass)"/>
+  ${Array.from({ length: 9 }, (_, k) => `<circle class="roof-light" style="animation-delay:${(k * 0.35).toFixed(2)}s" cx="${X + 130 + k * (W - 260) / 8}" cy="${t2 - 7}" r="2" fill="#ffe7b0"/>`).join('')}
   <!-- penthouse -->
-  <g class="fband ph" data-go="ph" tabindex="0" role="button" aria-label="Go to the VP office">
-    <rect x="${X}" y="120" width="${W}" height="42" fill="#1a1508"/>
-    ${Array.from({ length: 7 }, (_, c) => `<rect x="${X + c * W / 7 + 4}" y="124" width="${W / 7 - 8}" height="34" fill="url(#phWin)"/>`).join('')}
-    <rect class="alarm" x="${X}" y="120" width="${W}" height="42" fill="#ffcc33" opacity="0"/>
-    <rect class="hover" x="${X}" y="120" width="${W}" height="42" fill="none" stroke="#ffe08a" stroke-width="2" opacity="0"/>
-    <text x="${X + 10}" y="147" class="band-txt dark">PH · VP office</text><text x="${X + W - 10}" y="147" class="band-sub dark" text-anchor="end" id="phSub">calls 60%+ only</text>
+  <g class="fband ph" data-go="ph" data-n="PH" tabindex="0" role="button" aria-label="Penthouse, VP office">
+    <rect x="${X}" y="${t1}" width="${W}" height="42" fill="#17120a"/>
+    ${Array.from({ length: 8 }, (_, c) => `<rect x="${X + c * W / 8 + 6}" y="${t1 + 4}" width="${W / 8 - 12}" height="34" fill="url(#phWin)"/>`).join('')}
+    <rect x="${X}" y="${t1 - 2}" width="${W}" height="3" fill="url(#brass)"/><rect x="${X}" y="${t1 + 41}" width="${W}" height="3" fill="url(#brass)"/>
+    <rect class="hover" x="${X - 2}" y="${t1}" width="${W + 4}" height="42" fill="rgba(201,169,106,.12)" stroke="#d8bd84" stroke-width="1.5" opacity="0"/>
+    <g class="plaque"><rect x="${X - 44}" y="${t1 + 6}" width="34" height="30" rx="3" fill="#0b111b" stroke="#8c7347"/><text x="${X - 27}" y="${t1 + 26}" text-anchor="middle" class="fl-num">PH</text></g>
+    <circle class="alarm-dot" cx="${X + W + 16}" cy="${t1 + 21}" r="4.5" fill="#e8c87a"/><text x="${X + W + 28}" y="${t1 + 25}" class="fl-name">VP office</text>
   </g>
-  <!-- LED ticker -->
-  <rect x="${X}" y="586" width="${W}" height="24" fill="#050608"/>
-  <g clip-path="url(#tickClip)"><g id="tickG"><text id="tickT" x="${X}" y="603" class="tick-txt"></text></g></g>
-  ${band('shot', TOWER.floors[7], '7 · Shot Caller', 'NQ + ES, quant only', 'scWin', 2)}
-  ${band('ceo', TOWER.floors[6], '6 · CEO office', 'session focus', 'execWin', 2)}
-  ${band('log', TOWER.floors[5], '5 · Trade log', 'rights and wrongs', 'logWin', 3)}
-  ${band('lab', TOWER.floors[4], '4 · Research lab', '6 math desks', 'labWin')}
-  ${band('board', TOWER.floors[3], '3 · Trade board', 'every setup posted')}
-  ${band('ict', TOWER.floors[2], '2 · ICT / SMC floor', '6 desks')}
-  ${band('quant', TOWER.floors[1], '1 · Quant floor', '6 desks')}
-  ${[610, 640, 670, 700, 730, 760, 790].map(y => `<rect x="${X}" y="${y - 1}" width="${W}" height="2" fill="#0a0f18"/>`).join('')}
-  <g clip-path="url(#towerClip)" pointer-events="none"><rect class="glass-sweep" x="${X - 300}" y="120" width="220" height="700" fill="url(#sweep)" transform="skewX(-12)"/></g>
-  ${Array.from({ length: 9 }, (_, k) => `<circle class="roof-light" style="animation-delay:${(k * 0.35).toFixed(2)}s" cx="${X + 96 + k * (W - 192) / 8}" cy="62" r="2.6" fill="#ffe08a"/>`).join('')}
-  <!-- B1 stairs and P garage at street level -->
-  <g class="fband" data-go="dir" tabindex="0" role="button" aria-label="Go down to the B1 directory">
-    <rect x="${X - 150}" y="846" width="128" height="44" rx="4" fill="#10151d" stroke="#3a4760"/><path d="M${X - 140} 890 h20 v-8 h20 v-8 h20 v-8 h20" stroke="#5b6880" stroke-width="3" fill="none"/>
-    <rect x="${X - 92}" y="852" width="64" height="22" rx="4" fill="#5b8cff"/><text x="${X - 60}" y="868" text-anchor="middle" class="sign-txt">B1 ▾</text>
-    <text x="${X - 86}" y="842" text-anchor="middle" class="band-sub">DIRECTORY</text>
-    <rect class="hover" x="${X - 150}" y="846" width="128" height="44" rx="4" fill="none" stroke="#9fd0ff" stroke-width="2" opacity="0"/></g>
-  <g class="fband" data-go="garage" tabindex="0" role="button" aria-label="Go to the P garage">
-    <rect x="${X + W + 18}" y="830" width="170" height="60" fill="#151a22" stroke="#3a4760"/><rect x="${X + W + 34}" y="850" width="138" height="40" fill="#07090c"/>
-    ${[0, 1, 2, 3].map(k => `<rect x="${X + W + 34}" y="${852 + k * 9}" width="138" height="2" fill="#2a3140"/>`).join('')}
-    <rect x="${X + W + 26}" y="794" width="30" height="30" rx="6" fill="#2f7fd8"/><text x="${X + W + 41}" y="816" text-anchor="middle" class="p-txt">P</text>
-    <text x="${X + W + 62}" y="814" class="band-sub" text-anchor="start">GARAGE</text>
-    <rect class="hover" x="${X + W + 18}" y="830" width="170" height="60" fill="none" stroke="#9fd0ff" stroke-width="2" opacity="0"/></g>
-  <!-- lobby -->
-  <g class="fband" data-go="lobby" tabindex="0" role="button" aria-label="Enter the lobby">
-    <rect x="${X}" y="820" width="${W}" height="70" fill="#d7c9a8" opacity=".15"/>
-    <rect x="${X + 6}" y="824" width="${W - 12}" height="62" fill="#ffe9b8" opacity=".55"/>
-    <rect x="${X + W / 2 - 60}" y="836" width="120" height="54" fill="#1a1f27"/><rect x="${X + W / 2 - 56}" y="840" width="54" height="50" fill="#ffefc8" opacity=".8"/><rect x="${X + W / 2 + 2}" y="840" width="54" height="50" fill="#ffefc8" opacity=".8"/>
-    <rect x="${X + W / 2 - 90}" y="826" width="180" height="10" fill="#0e1218"/><text x="${X + W / 2}" y="834.5" text-anchor="middle" class="canopy-txt">ENTRANCE</text>
-    <rect class="hover" x="${X}" y="820" width="${W}" height="70" fill="none" stroke="#9fd0ff" stroke-width="2" opacity="0"/>
+  <!-- shaft -->
+  <rect x="${X}" y="162" width="${W}" height="658" fill="#0e1724"/>
+  ${wins}${spandrels}
+  ${band('shot', F[7], '7', 'Shot Caller', '')}
+  ${band('ceo', F[6], '6', 'CEO office', '')}
+  ${band('log', F[5], '5', 'Trade log', '')}
+  ${band('lab', F[4], '4', 'Research lab', '')}
+  ${band('board', F[3], '3', 'Trade board', '')}
+  ${band('ict', F[2], '2', 'ICT / SMC', '')}
+  ${band('quant', F[1], '1', 'Quant floor', '')}
+  ${[640, 670, 700, 730, 760, 790].map(y => `<rect x="${X}" y="${y - 1}" width="${W}" height="2" fill="#7d7464" opacity=".7"/>`).join('')}
+  ${piers}
+  <rect x="${X - 6}" y="162" width="12" height="658" fill="url(#stone)"/><rect x="${X + W - 6}" y="162" width="12" height="658" fill="url(#stone)"/>
+  <!-- LED ribbon -->
+  <rect x="${X}" y="584" width="${W}" height="28" fill="#06080c"/><rect x="${X}" y="583" width="${W}" height="2" fill="url(#brass)"/><rect x="${X}" y="611" width="${W}" height="2" fill="url(#brass)"/>
+  <g clip-path="url(#tickClip)"><g id="tickG"><text id="tickT" x="${X + 10}" y="603" class="tick-txt"></text></g></g>
+  <g clip-path="url(#towerClip)" pointer-events="none"><rect class="glass-sweep" x="${X - 300}" y="${t3}" width="200" height="800" fill="url(#sweep)" transform="skewX(-12)"/></g>
+  <!-- podium and entrance -->
+  <g class="fband" data-go="lobby" data-n="G" tabindex="0" role="button" aria-label="Enter the lobby">
+    <rect x="${X - 30}" y="820" width="${W + 60}" height="70" fill="url(#granite)"/>
+    <rect x="${X - 30}" y="818" width="${W + 60}" height="4" fill="url(#brass)"/>
+    <text x="${X + W / 2}" y="842" text-anchor="middle" class="engrave">QUANT OFFICE</text>
+    <ellipse cx="${X + W / 2}" cy="880" rx="200" ry="40" fill="url(#doorGlow)"/>
+    <path d="M${X + W / 2 - 70} 890 V862 Q${X + W / 2} 846 ${X + W / 2 + 70} 862 V890Z" fill="#ffe6b5" opacity=".85"/>
+    <path d="M${X + W / 2 - 70} 890 V862 Q${X + W / 2} 846 ${X + W / 2 + 70} 862 V890" fill="none" stroke="url(#brass)" stroke-width="4"/>
+    ${[-46, -16, 16, 46].map(dx => `<rect x="${X + W / 2 + dx - 1}" y="858" width="2" height="32" fill="#8c7347"/>`).join('')}
+    ${[-1, 1].map(sd => Array.from({ length: 4 }, (_, k) => `<rect x="${X + W / 2 + sd * (110 + k * 56) - 18}" y="852" width="36" height="38" fill="#f1d8a6" opacity=".55"/><rect x="${X + W / 2 + sd * (110 + k * 56) - 18}" y="850" width="36" height="2" fill="url(#brass)"/>`).join('')).join('')}
+    <rect class="hover" x="${X - 30}" y="820" width="${W + 60}" height="70" fill="none" stroke="#d8bd84" stroke-width="1.5" opacity="0"/>
   </g>
-  <rect x="0" y="890" width="1600" height="110" fill="#14171c"/>
-  <rect x="0" y="888" width="1600" height="6" fill="#2a2f37"/>
-  ${Array.from({ length: 20 }, (_, k) => `<rect x="${k * 84}" y="934" width="42" height="3" fill="#cfcfcf" opacity=".35"/>`).join('')}
+  <!-- B1 and P at street level -->
+  <g class="fband" data-go="dir" data-n="B1" tabindex="0" role="button" aria-label="Down to B1, directory">
+    <rect x="${X - 190}" y="852" width="130" height="38" rx="3" fill="#0b111b" stroke="#8c7347"/><path d="M${X - 180} 890 h18 v-7 h18 v-7 h18 v-7 h18" stroke="#6b6352" stroke-width="3" fill="none"/>
+    <text x="${X - 95}" y="876" class="fl-name" text-anchor="start">B1</text><text x="${X - 125}" y="846" text-anchor="middle" class="fl-sub">DIRECTORY</text>
+    <rect class="hover" x="${X - 190}" y="852" width="130" height="38" rx="3" fill="rgba(201,169,106,.12)" stroke="#d8bd84" stroke-width="1.5" opacity="0"/></g>
+  <g class="fband" data-go="garage" data-n="P" tabindex="0" role="button" aria-label="P, garage">
+    <rect x="${X + W + 60}" y="836" width="160" height="54" fill="url(#granite)" stroke="#3a3a3a"/><rect x="${X + W + 74}" y="852" width="132" height="38" fill="#050608"/>
+    ${[0, 1, 2, 3].map(k => `<rect x="${X + W + 74}" y="${854 + k * 9}" width="132" height="1.5" fill="#2a2d33"/>`).join('')}
+    <circle cx="${X + W + 90}" cy="826" r="13" fill="#0b111b" stroke="url(#brass)" stroke-width="2"/><text x="${X + W + 90}" y="832" text-anchor="middle" class="fl-num">P</text>
+    <text x="${X + W + 110}" y="830" class="fl-sub">GARAGE</text>
+    <rect class="hover" x="${X + W + 60}" y="836" width="160" height="54" fill="rgba(201,169,106,.12)" stroke="#d8bd84" stroke-width="1.5" opacity="0"/></g>
+  <rect x="0" y="890" width="1600" height="110" fill="#101216"/>
+  <rect x="0" y="888" width="1600" height="5" fill="#3a3b3f"/>
+  <rect x="${X - 60}" y="890" width="${W + 120}" height="14" fill="#2a2b2f"/>
+  ${Array.from({ length: 20 }, (_, k) => `<rect x="${k * 84}" y="936" width="40" height="2" fill="#d9d4c6" opacity=".25"/>`).join('')}
   ${lamps}
   ${cars}
   </svg>`;
@@ -173,12 +192,14 @@ export function lobbySVG() {
       ${k % 3 === 0 ? '<rect x="12" y="-60" width="14" height="18" rx="2" fill="#4a3a2c"/>' : ''}</g></g>`;
   }
   return `<svg class="lobby-art" viewBox="0 0 1600 600" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
-    <defs><linearGradient id="marble" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2e2b27"/><stop offset="1" stop-color="#1c1a18"/></linearGradient>
-    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6f7680"/><stop offset=".5" stop-color="#c3cad2"/><stop offset="1" stop-color="#6f7680"/></linearGradient>
-    <linearGradient id="floorG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a4239"/><stop offset="1" stop-color="#1a1715"/></linearGradient>
+    <defs><linearGradient id="marble" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6d6456"/><stop offset=".5" stop-color="#8d8370"/><stop offset="1" stop-color="#5a5246"/></linearGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6e5530"/><stop offset=".48" stop-color="#e0c68e"/><stop offset=".52" stop-color="#b89a62"/><stop offset="1" stop-color="#6e5530"/></linearGradient>
+    <linearGradient id="floorG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2722"/><stop offset="1" stop-color="#0d0c0b"/></linearGradient>
     <radialGradient id="chand"><stop offset="0" stop-color="#ffe3a0" stop-opacity=".5"/><stop offset="1" stop-color="#ffe3a0" stop-opacity="0"/></radialGradient></defs>
     <rect width="1600" height="470" fill="url(#marble)"/>
-    ${Array.from({ length: 16 }, (_, k) => `<path d="M${k * 110} 0 q30 140 -10 470" stroke="#fff" stroke-opacity=".035" fill="none"/>`).join('')}
+    ${Array.from({ length: 16 }, (_, k) => `<path d="M${k * 110} 0 q30 140 -10 470" stroke="#fff" stroke-opacity=".07" fill="none"/>`).join('')}
+    ${Array.from({ length: 9 }, (_, k) => `<rect x="${k * 200 - 10}" y="14" width="22" height="456" fill="#4c4438" opacity=".55"/><rect x="${k * 200 - 2}" y="14" width="3" height="456" fill="#c9a96a" opacity=".35"/>`).join('')}
+    <rect y="448" width="1600" height="22" fill="#3a332a"/><rect y="446" width="1600" height="3" fill="#c9a96a" opacity=".6"/>
     <rect y="0" width="1600" height="14" fill="#c9a86a" opacity=".5"/>
     ${[560, 900].map(x => `<circle cx="${x}" cy="60" r="140" fill="url(#chand)"/><rect x="${x - 2}" y="0" width="4" height="40" fill="#8a7550"/><ellipse cx="${x}" cy="48" rx="34" ry="10" fill="#e8cf8e"/>`).join('')}
     <g><rect x="560" y="110" width="360" height="200" rx="10" fill="#0a0c10" stroke="#3a3f47" stroke-width="6"/>

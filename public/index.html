@@ -5,20 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Quant Office · futures trading tower</title>
 <meta name="description" content="A living trading tower. Analysts on a quant floor and an ICT/SMC floor scan NQ, ES, YM, RTY, gold, silver, crude and copper futures through the Asia, London and New York opens. A VP calls only the setups scoring 60% confidence or more.">
-<meta name="theme-color" content="#06090f">
+<meta name="theme-color" content="#0a1020">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2306090f'/%3E%3Cpath d='M11 28V8l5-4 5 4v20' stroke='%23ffd98a' stroke-width='2.4' fill='none'/%3E%3Cpath d='M14 12h4M14 17h4M14 22h4' stroke='%235b8cff' stroke-width='2'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&family=Big+Shoulders+Display:wght@700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Cormorant+Garamond:wght@500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body data-scene="street">
 <header class="hud">
   <button class="brand" data-go="street" aria-label="Back to the street"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M11 28V8l5-4 5 4v20"/><path d="M14 12h4M14 17h4M14 22h4" class="b2"/></svg><span>Quant Office</span></button>
+  <div class="hud-loc"><small id="hudLocN">Street</small><b id="hudLoc">Arrival</b></div>
   <div class="clock"><b id="clock">--:--:--</b><small>New York</small></div>
   <span class="pill" id="mkt">Market</span>
   <span class="pill" id="feed">Loading data…</span>
   <span class="pill sess" id="sessPill"></span>
   <div class="hud-actions">
+    <button class="btn ghost cmdbtn" id="cmdBtn" aria-label="Search and jump (Ctrl K)">Search <kbd>Ctrl K</kbd></button>
     <button class="btn vpbtn" data-go="ph" title="VP calls today"><span>VP calls</span><b id="vpCount">0</b></button>
     <button class="btn" id="bellBtn" aria-pressed="false">Alerts off</button>
     <button class="btn ghost" id="setBtn" aria-label="Settings">Settings</button>
@@ -31,7 +33,7 @@
   <section class="scene" id="street" aria-label="Street view">
     <div id="cityWrap"></div>
     <div class="street-card">
-      <h1>Quant Office</h1>
+      <span class="eyebrow">Institutional futures research · New York</span><h1>Quant Office</h1>
       <p>Eighteen analysts on three floors scan futures through the Asia, London and New York opens. A VP calls only 60%+ setups, a Shot Caller works NQ and ES, the CEO sets each session's focus and Quinn reviews every trade you log.</p>
       <div class="street-stats" id="streetStats"></div>
       <div class="street-cta"><button class="btn primary big" data-go="lobby">Enter the building</button><button class="btn big ghost" data-go="ph">Straight to the VP</button><button class="btn big ghost" data-go="dir">Directory</button></div>
@@ -104,7 +106,7 @@
   <section class="scene vp sc" id="shot" aria-label="Shot Caller office">
     <div class="floor-top"><div class="floor-title"><span class="floor-num">7</span><div><h2>Shot Caller</h2><p>Dominic trades only NQ and ES, and only off the quant floor and the research lab. He calls a setup at 55%+ confidence when no other quant desk points the other way, and his gauges show where the quant desks lean right now.</p></div></div></div>
     <div class="vp-office">
-      <div class="vp-window" id="scWindow"></div>
+      <div class="vp-window" id="scWindow"></div><div class="vp-decor"><span class="shelf"></span><span class="plant"></span><span class="lamp-f"></span></div>
       <div class="vp-desk-wrap">
         <div class="bubble vp-bubble" id="scBubble">Reading the quant desks…</div>
         <div class="vp-person" id="scPerson"></div>
@@ -122,7 +124,7 @@
   <section class="scene ceo" id="ceo" aria-label="CEO office">
     <div class="floor-top"><div class="floor-title"><span class="floor-num">6</span><div><h2>CEO office</h2><p>Harper meets you before each session to set one focus, and after it to debrief. The focus becomes the priority for every floor: desks, the VP, the Shot Caller and your alerts.</p></div></div><div class="focus-card" id="ceoFocus"></div></div>
     <div class="ceo-grid">
-      <div class="ceo-room"><div class="vp-window" id="ceoWindow"></div><div class="ceo-art"><div class="vp-person" id="ceoPerson"></div><div class="vp-desk ceo-desk"><span class="nameplate">Harper · CEO</span></div></div></div>
+      <div class="ceo-room"><div class="vp-window" id="ceoWindow"></div><div class="vp-decor"><span class="shelf"></span><span class="plant"></span><span class="lamp-f"></span></div><div class="ceo-art"><div class="vp-person" id="ceoPerson"></div><div class="vp-desk ceo-desk"><span class="nameplate">Harper · CEO</span></div></div></div>
       <section class="ceo-chat"><ol id="ceoLog" aria-live="polite"></ol><div class="quick" id="ceoQuick"></div>
         <form id="ceoForm" autocomplete="off"><input name="q" placeholder="Talk to Harper: plan, debrief, stats, or log a trade" maxlength="400"><button class="btn primary">Send</button></form></section>
     </div>
@@ -228,6 +230,12 @@
   </form>
 </dialog>
 
+<div class="floor-tip" id="floorTip" aria-hidden="true"></div>
+<div class="cmdk" id="cmdk" hidden><div class="cmdk-box" role="dialog" aria-modal="true" aria-label="Search and jump">
+  <input id="cmdkQ" placeholder="Go to a floor, desk, setup or action…" autocomplete="off" spellcheck="false">
+  <ol class="cmdk-list" id="cmdkList" role="listbox"></ol>
+  <div class="cmdk-foot"><span><kbd>↑↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span><span><kbd>1–7</kbd> jump to a floor anytime</span></div>
+</div></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script type="module" src="js/app.js"></script>
 </body>

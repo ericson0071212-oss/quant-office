@@ -260,7 +260,7 @@ function renderHeat() {
 function validity(s) { return s.t + (s.type === 'limit' ? 60 : 15) * 60e3 + (S.delay || 600) * 1000; }
 function renderVP() {
   if (!$('#vpPerson').firstChild) { $('#vpPerson').innerHTML = personSVG('Vivian'); $('#vpWindow').innerHTML = windowStrip('vp'); }
-  const calls = [...S.extraCalls, ...S.sigs.filter(s => s.vp)].slice(0, 30);
+  const calls = [...S.extraCalls, ...S.sigs.filter(s => s.vp)].slice(0, 12);
   const now = Date.now();
   $('#vpCalls').innerHTML = calls.length ? calls.map(s => {
     const live = now < validity(s) && ['pending', 'open'].includes(s.status), i = INSTR[s.sym], risk = s.zPath ? null : Math.abs(s.entry - s.stop);
@@ -453,8 +453,12 @@ function badges() {
 }
 
 // ---------- scenes & elevator ----------
+const PLACE = { street: ['Street', 'Arrival'], lobby: ['Ground floor', 'Lobby'], quant: ['Level 1', 'Quant floor'], ict: ['Level 2', 'ICT / SMC floor'], board: ['Level 3', 'Trade board'], lab: ['Level 4', 'Research lab'], log: ['Level 5', 'Trade log'], ceo: ['Level 6', 'CEO office'], shot: ['Level 7', 'Shot Caller'], ph: ['Penthouse', 'VP office'], dir: ['Lower level B1', 'Directory'], garage: ['Parking level P', 'Garage'] };
+const EYEBROW = { quant: 'Level 1 · Trading floor', ict: 'Level 2 · Trading floor', lab: 'Level 4 · Quantitative research', board: 'Level 3 · Operations', log: 'Level 5 · Risk and review', ceo: 'Level 6 · Executive office', shot: 'Level 7 · Index futures desk', dir: 'Lower level · Directory', garage: 'Parking level · Milestones' };
 function renderScene() {
   document.body.dataset.scene = S.scene;
+  const pl = PLACE[S.scene] || PLACE.street; $('#hudLocN').textContent = pl[0]; $('#hudLoc').textContent = pl[1];
+  const sec = isDeskFloor(S.scene) ? $('#floor') : $('#' + S.scene); sec?.querySelectorAll('.floor-title h2').forEach(h => h.dataset.eyebrow = EYEBROW[S.scene] || '');
   if (S.scene === 'street') renderStreet();
   else if (S.scene === 'lobby') renderLobby();
   else if (isDeskFloor(S.scene)) { if (S.built !== S.scene) { buildFloor(S.scene); S.built = S.scene; } else updateFloor(false); }
@@ -579,8 +583,73 @@ F.initFloors({ S, settings, store, go, toast, fmtP, when, status, symsOn, validi
   onFocus: () => { badges(); S.built = null; }, onJournal: () => badges() });
 F.logEvents(); F.ceoEvents(); F.garageEvents(); F.dirEvents();
 
+// ---------- floor previews on the street ----------
+const TIP = { ph: 'Vivian calls only setups at 60%+ confidence with positive expectancy.', shot: 'Dominic: NQ and ES only, quant desks only.', ceo: 'Harper sets the session focus and runs your debriefs.', log: 'Quinn logs your trades and reviews the rights and wrongs.', lab: 'Six math-model desks from published research.', board: 'Every setup from every desk, live.', ict: 'Sweeps, structure, FVGs, Silver Bullet, SMT, A+.', quant: 'Turtle, trend, mean reversion, VWAP, ORB, pairs.', lobby: 'Enter the building.', dir: 'Search and filter everything.', garage: 'TLX, then the Mustang, then the M2 Competition.' };
+function tipStats(id) {
+  const td = S.sigs.filter(s => ny(s.t).date === today());
+  if (isDeskFloor(id)) { const ds = DESKS.filter(d => d.floor === id), n = td.filter(s => deskById[s.desk].floor === id).length, on = ds.filter(d => deskActive(d, settings)).length; return `<span>setups today</span> ${n} <span>desks live</span> ${on}/${ds.length}`; }
+  if (id === 'ph') return `<span>calls today</span> ${td.filter(s => s.vp).length}`;
+  if (id === 'shot') return `<span>calls today</span> ${td.filter(s => s.sc).length}`;
+  if (id === 'board') return `<span>posted today</span> ${td.length}`;
+  if (id === 'log') return `<span>trades logged</span> ${F.J.trades().length}`;
+  if (id === 'ceo') return F.focusActive() ? '<span>focus</span> set' : '<span>focus</span> not set';
+  return '';
+}
+document.addEventListener('mousemove', e => {
+  const tip = $('#floorTip'), b = S.scene === 'street' && e.target.closest?.('.fband');
+  if (!b) { tip.classList.remove('show'); return; }
+  const id = b.dataset.go, pl = PLACE[id] || ['', ''];
+  if (tip.dataset.id !== id) { tip.dataset.id = id; tip.innerHTML = `<small>${esc(pl[0])}</small><b>${esc(pl[1])}</b><p>${esc(TIP[id] || '')}</p><div class="tip-stat">${tipStats(id)}</div>`; }
+  const x = Math.min(innerWidth - 290, e.clientX + 18), y = Math.min(innerHeight - 140, e.clientY + 14);
+  tip.style.left = x + 'px'; tip.style.top = y + 'px'; tip.classList.add('show');
+});
+
+// ---------- command bar (Ctrl/Cmd K) ----------
+let cmdSel = 0, cmdItems = [];
+function cmdBuild(q) {
+  const toks = q.toLowerCase().split(/\s+/).filter(Boolean), out = [];
+  const add = (grp, k, title, sub, run, text = '') => { const h = (title + ' ' + sub + ' ' + text).toLowerCase(); if (!toks.every(t => h.includes(t))) return; out.push({ grp, k, title, sub, run }); };
+  for (const id of ['ph', 'shot', 'ceo', 'log', 'lab', 'board', 'ict', 'quant', 'lobby', 'dir', 'garage']) add('Floors', LABEL[id], PLACE[id][1], TIP[id] || '', () => go(id), PLACE[id][0]);
+  add('Actions', '✎', 'Log a trade', 'Tell Quinn about a trade on floor 5', () => { go('log'); setTimeout(() => $('#quickLog input')?.focus(), 900); }, 'journal');
+  add('Actions', '◎', 'Plan the session', 'Set the focus with Harper', () => { go('ceo'); setTimeout(() => $('#ceo [data-ceo=brief]')?.click(), 900); }, 'focus brief');
+  add('Actions', '◷', 'Debrief the last session', 'Walk through it with Harper', () => { go('ceo'); setTimeout(() => $('#ceo [data-ceo=debrief]')?.click(), 900); }, 'review');
+  add('Actions', '♪', S.alertsOn ? 'Turn alerts off' : 'Turn alerts on', 'Sound, desktop and phone notifications', () => $('#bellBtn').click(), 'notify');
+  add('Actions', '⚙', 'Settings', 'Markets, sessions, notifications, data feed', openSettings, 'preferences');
+  add('Actions', '⇅', S.floorView === 'plan' ? 'Office view' : 'Overhead view', 'Switch how desk floors are drawn', () => { setFloorView(S.floorView === 'plan' ? 'office' : 'plan'); updateFloor(false); }, 'plan');
+  for (const d of DESKS) add('Desks', LABEL[d.floor], `${d.analyst} · ${d.name}`, FLOORS.find(f => f.id === d.floor).name, () => { go(d.floor); openView({ type: 'desk', id: d.id }); }, d.rule);
+  const sigs = toks.length ? S.sigs : S.sigs.filter(s => s.vp || s.sc);
+  for (const s of sigs.slice(0, 400)) add('Setups', s.vp ? '★' : s.sc ? '◆' : '·', `${s.sym} ${s.dir} · ${deskById[s.desk].name}`, `${when(s.t)} · ${pct(s.conf)} · ${status(s)}`, () => openView({ type: 'sig', id: s.id }), `${s.vp ? 'vp call' : ''} ${s.sc ? 'shot caller' : ''}`);
+  const perGrp = {}; return out.filter(x => (perGrp[x.grp] = (perGrp[x.grp] || 0) + 1) <= (toks.length ? 12 : 6));
+}
+function cmdRender() {
+  cmdItems = cmdBuild($('#cmdkQ').value); cmdSel = Math.min(cmdSel, Math.max(0, cmdItems.length - 1));
+  let g = '', h = '';
+  cmdItems.forEach((x, i) => { if (x.grp !== g) { g = x.grp; h += `<li class="grp">${esc(g)}</li>`; } h += `<li role="option" data-i="${i}" class="${i === cmdSel ? 'on' : ''}"><span class="k">${esc(x.k)}</span><span><b>${esc(x.title)}</b><small>${esc(x.sub)}</small></span></li>`; });
+  $('#cmdkList').innerHTML = h || '<li class="grp">No matches</li>';
+  $('#cmdkList li.on')?.scrollIntoView({ block: 'nearest' });
+}
+function cmdOpen() { $('#cmdk').hidden = false; $('#cmdkQ').value = ''; cmdSel = 0; cmdRender(); $('#cmdkQ').focus(); }
+function cmdClose() { $('#cmdk').hidden = true; }
+function cmdRun(i) { const x = cmdItems[i]; if (!x) return; cmdClose(); x.run(); }
+$('#cmdBtn').addEventListener('click', cmdOpen);
+$('#cmdkQ').addEventListener('input', () => { cmdSel = 0; cmdRender(); });
+$('#cmdkQ').addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown') { cmdSel = Math.min(cmdItems.length - 1, cmdSel + 1); cmdRender(); e.preventDefault(); }
+  else if (e.key === 'ArrowUp') { cmdSel = Math.max(0, cmdSel - 1); cmdRender(); e.preventDefault(); }
+  else if (e.key === 'Enter') cmdRun(cmdSel);
+  else if (e.key === 'Escape') cmdClose();
+});
+$('#cmdk').addEventListener('click', e => { const li = e.target.closest('[data-i]'); if (li) cmdRun(+li.dataset.i); else if (e.target.id === 'cmdk') cmdClose(); });
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#cmdk').hidden ? cmdOpen() : cmdClose(); return; }
+  if (e.target.matches('input,textarea,select') || e.ctrlKey || e.metaKey || e.altKey || !$('#cmdk').hidden || $('#settings').open) return;
+  if (e.key === '/') { e.preventDefault(); cmdOpen(); return; }
+  const map = { 1: 'quant', 2: 'ict', 3: 'board', 4: 'lab', 5: 'log', 6: 'ceo', 7: 'shot', g: 'lobby', v: 'ph', b: 'dir', p: 'garage' };
+  const id = map[e.key.toLowerCase()]; if (id && !S.view) go(id);
+});
+
 // ---------- boot ----------
-document.body.insertAdjacentHTML('beforeend', '<div class="loading-veil"><div style="text-align:center"><b style="font:800 34px \'Big Shoulders Display\';color:var(--gold);letter-spacing:2px">QUANT OFFICE</b><div style="color:var(--ink-2)">Opening the building and loading the tape…</div><div class="bar"><i id="veilBar"></i></div></div></div>');
+document.body.insertAdjacentHTML('beforeend', '<div class="loading-veil"><div style="text-align:center"><b style="font:800 34px \'Cormorant Garamond\',serif;color:var(--gold);letter-spacing:2px">QUANT OFFICE</b><div style="color:var(--ink-2)">Opening the building and loading the tape…</div><div class="bar"><i id="veilBar"></i></div></div></div>');
 bell(); renderScene();
 setInterval(tick, 1000);
 setInterval(scanStep, 1600);
