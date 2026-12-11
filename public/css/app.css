@@ -731,8 +731,8 @@ button,a{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
   .chip-pop>div{flex-wrap:wrap}
   .scene{padding-top:calc(58px + env(safe-area-inset-top))!important}
   #street{padding-top:0!important}
-  body.has-focus .scene{padding-top:calc(100px + env(safe-area-inset-top))!important}
-  .focus-bar{top:calc(52px + env(safe-area-inset-top))}
+  body.has-focus .scene{padding-top:calc(58px + env(safe-area-inset-top))!important}
+  .focus-bar{display:none!important}
   .foot{padding-bottom:20px}
   .tabbar{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:45;height:var(--tb);padding:0 max(4px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px,env(safe-area-inset-left));background:rgba(7,11,19,.94);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid var(--line)}
   .tabbar button{position:relative;display:grid;justify-items:center;align-content:center;gap:3px;background:none;border:0;color:#8f97a6;font:500 10.5px Inter;cursor:pointer;min-height:48px}
