@@ -1,0 +1,13 @@
+{
+  "name": "quant-office",
+  "version": "1.0.0",
+  "description": "A virtual trading office: quant and ICT/SMC desks that scan futures during the Asia, London and New York opens and alert you when a setup fires.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "test": "node test/run.js"
+  },
+  "engines": { "node": ">=18" }
+}
