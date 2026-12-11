@@ -3,83 +3,139 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Quant Office · futures desks</title>
-<meta name="description" content="A virtual trading office. Quant and ICT/SMC desks scan NQ, ES, YM, RTY, gold, silver, crude and copper futures during the Asia, London and New York opens and alert you when a setup fires.">
-<meta name="theme-color" content="#101215">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23101215'/%3E%3Cpath d='M6 22h20M9 22V12h5v10M18 22V8h5v14' stroke='%235b8cff' stroke-width='2.5' fill='none'/%3E%3C/svg%3E">
+<title>Quant Office · futures trading tower</title>
+<meta name="description" content="A living trading tower. Analysts on a quant floor and an ICT/SMC floor scan NQ, ES, YM, RTY, gold, silver, crude and copper futures through the Asia, London and New York opens. A VP calls only the setups scoring 60% confidence or more.">
+<meta name="theme-color" content="#06090f">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2306090f'/%3E%3Cpath d='M11 28V8l5-4 5 4v20' stroke='%23ffd98a' stroke-width='2.4' fill='none'/%3E%3Cpath d='M14 12h4M14 17h4M14 22h4' stroke='%235b8cff' stroke-width='2'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&family=Big+Shoulders+Display:wght@700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css">
 </head>
-<body>
-<header class="top">
-  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 24h20M9 24V13h5v11M18 24V8h5v16"/></svg><span>Quant Office</span></div>
+<body data-scene="street">
+<header class="hud">
+  <button class="brand" data-go="street" aria-label="Back to the street"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M11 28V8l5-4 5 4v20"/><path d="M14 12h4M14 17h4M14 22h4" class="b2"/></svg><span>Quant Office</span></button>
   <div class="clock"><b id="clock">--:--:--</b><small>New York</small></div>
-  <div class="pills"><span class="pill" id="mkt">Market</span><span class="pill" id="feed">Loading data…</span></div>
-  <div class="actions">
-    <button class="btn" id="bellBtn" aria-pressed="false" title="Alerts">Alerts off</button>
-    <button class="btn ghost" id="setBtn">Settings</button>
+  <span class="pill" id="mkt">Market</span>
+  <span class="pill" id="feed">Loading data…</span>
+  <span class="pill sess" id="sessPill"></span>
+  <div class="hud-actions">
+    <button class="btn vpbtn" data-go="ph" title="VP calls today"><span>VP calls</span><b id="vpCount">0</b></button>
+    <button class="btn" id="bellBtn" aria-pressed="false">Alerts off</button>
+    <button class="btn ghost" id="setBtn" aria-label="Settings">Settings</button>
   </div>
 </header>
 
-<section class="timeline" aria-label="Trading sessions today">
-  <div class="tl-track" id="track"></div>
-  <p class="tl-next" id="nextSess"></p>
-</section>
-
-<nav class="floors" id="floors" aria-label="Floors"></nav>
-
-<main class="layout">
-  <section class="office">
-    <p class="floor-blurb" id="floorBlurb"></p>
-    <div class="grid" id="desks"></div>
+<main id="stage">
+  <!-- STREET -->
+  <section class="scene" id="street" aria-label="Street view">
+    <div id="cityWrap"></div>
+    <div class="street-card">
+      <h1>Quant Office</h1>
+      <p>Twelve analysts on two floors scan futures through the Asia, London and New York opens. A VP on the top floor calls only the setups scoring 60% confidence or more.</p>
+      <div class="street-stats" id="streetStats"></div>
+      <div class="street-cta"><button class="btn primary big" data-go="lobby">Enter the building</button><button class="btn big ghost" data-go="ph">Straight to the VP</button></div>
+    </div>
   </section>
-  <aside class="feed">
-    <div class="feed-head">
-      <h2>Alert feed</h2>
-      <div class="seg" id="feedFilter">
-        <button data-f="floor" aria-pressed="true">This floor</button><button data-f="all" aria-pressed="false">All desks</button>
+
+  <!-- LOBBY -->
+  <section class="scene" id="lobby" aria-label="Lobby">
+    <div class="ticker"><div class="tick-run" id="lobbyTick"></div></div>
+    <div class="lobby-wrap">
+      <div id="lobbyArt"></div>
+      <div class="directory">
+        <h2>Building directory</h2>
+        <ol id="directory"></ol>
+        <p class="dir-note">Tap a floor to take the elevator.</p>
       </div>
     </div>
-    <ol class="alerts" id="alerts"></ol>
-  </aside>
+  </section>
+
+  <!-- DESK FLOORS -->
+  <section class="scene floor" id="floor" aria-label="Office floor">
+    <div class="floor-top">
+      <div class="floor-title"><span class="floor-num" id="floorNum">1</span><div><h2 id="floorName">Quant floor</h2><p id="floorBlurb"></p></div></div>
+      <div class="led" id="floorLed"></div>
+    </div>
+    <div class="office">
+      <div class="wall" id="wall"></div>
+      <div class="wall-clock"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18"/><line id="hh" x1="20" y1="20" x2="20" y2="10"/><line id="mh" x1="20" y1="20" x2="20" y2="6"/></svg></div>
+      <div class="desks" id="desks"></div>
+    </div>
+    <div class="floor-bottom">
+      <section class="forming"><h3>Setups forming on this floor</h3><ol id="forming"></ol></section>
+      <section class="chatter"><h3>Floor chatter <span class="live-dot"></span></h3><ol id="chatter"></ol></section>
+    </div>
+  </section>
+
+  <!-- TRADE BOARD -->
+  <section class="scene board" id="board" aria-label="Trade board">
+    <div class="floor-top">
+      <div class="floor-title"><span class="floor-num">3</span><div><h2>Trade board</h2><p>Every setup from every desk is posted here the moment it fires, with the confidence the VP gave it.</p></div></div>
+      <div class="seg" id="boardFilter"><button data-bf="all" aria-pressed="true">All setups</button><button data-bf="vp" aria-pressed="false">VP calls</button><button data-bf="quant" aria-pressed="false">Quant</button><button data-bf="ict" aria-pressed="false">ICT / SMC</button></div>
+    </div>
+    <div class="board-grid">
+      <section class="wallboard"><ol class="tiles" id="tiles"></ol></section>
+      <aside class="heat"><h3>Desk heat map <small>how close each desk is to firing, live</small></h3><div id="heat"></div></aside>
+    </div>
+  </section>
+
+  <!-- VP OFFICE -->
+  <section class="scene vp" id="ph" aria-label="VP office">
+    <div class="vp-office">
+      <div class="vp-window" id="vpWindow"></div>
+      <div class="vp-decor"><span class="shelf"></span><span class="plant"></span><span class="lamp-f"></span></div>
+      <div class="vp-desk-wrap">
+        <div class="bubble vp-bubble" id="vpBubble">Reviewing the desks…</div>
+        <div class="vp-person" id="vpPerson"></div>
+        <div class="vp-desk"><span class="nameplate">Vivian · VP of Trading</span></div>
+        <div class="vp-screens" id="vpScreens"></div>
+      </div>
+    </div>
+    <div class="vp-panels">
+      <section class="vp-calls"><h2>Take these trades</h2><p class="sub">The VP only calls a setup when its estimated chance of reaching TP1 before the stop is 60% or more and the expected value is positive. Estimates come from how that desk's setups actually played out before this one fired, plus agreement between desks. They are estimates, not guarantees.</p><ol id="vpCalls"></ol></section>
+      <section class="vp-review"><h3>Reviewed and passed <small>under 60%</small></h3><ol id="vpPassed"></ol>
+      <h3>VP record, last 5 days</h3><div class="vp-record" id="vpRecord"></div></section>
+    </div>
+  </section>
 </main>
 
-<footer class="foot">
-  <p>Education and research only, not financial advice. Free futures data (Yahoo Finance) is usually delayed about 10 minutes for CME markets, so treat alerts as research prompts and confirm on your broker's real-time chart before you act. Win rates shown are what each desk's rules would have done on the last five days of loaded bars, before costs.</p>
-</footer>
+<!-- elevator -->
+<div class="elevator" id="elevator" aria-hidden="true"><div class="door l"></div><div class="door r"></div><div class="elev-ind"><span id="elevArrow">▲</span><b id="elevNum">G</b></div></div>
+<nav class="elev-panel" id="elevPanel" aria-label="Elevator">
+  <button data-go="ph">PH</button><button data-go="board">3</button><button data-go="ict">2</button><button data-go="quant">1</button><button data-go="lobby">G</button><button data-go="street" title="Exit to the street">⏏</button>
+</nav>
+
+<footer class="foot">Education and research only, not financial advice. No system can guarantee a profitable trade. Free Yahoo futures data runs about 10 minutes behind CME; confirm on your broker's real-time chart before acting. Confidence and win rates come from replaying each desk's rules on the last five days of bars, before costs.</footer>
 
 <div class="drawer" id="drawer" hidden>
   <div class="scrim" data-close></div>
-  <article class="panel" role="dialog" aria-modal="true" aria-labelledby="dTitle">
-    <button class="x" data-close aria-label="Close">×</button>
-    <div id="dBody"></div>
-  </article>
+  <article class="panel" role="dialog" aria-modal="true" aria-labelledby="dTitle"><button class="x" data-close aria-label="Close">×</button><div id="dBody"></div></article>
 </div>
 
 <dialog id="settings">
   <form method="dialog" id="setForm">
     <h2>Settings</h2>
+    <fieldset><legend>Notify me about</legend>
+      <label class="row"><input type="radio" name="notifyLevel" value="vp"> VP calls only (60%+ confidence)</label>
+      <label class="row"><input type="radio" name="notifyLevel" value="all"> Every setup from every desk</label>
+    </fieldset>
+    <fieldset><legend>How</legend>
+      <label class="row"><input type="checkbox" name="sound"> Sound</label>
+      <label class="row"><input type="checkbox" name="notify"> Desktop notifications</label>
+      <label class="stack">Phone push with the free ntfy app: topic name
+        <input name="ntfy" placeholder="e.g. my-desks-7f3k" autocomplete="off" spellcheck="false">
+        <small>Install ntfy on your phone and subscribe to the same topic. Anyone who knows the name can read it, so make it hard to guess.</small>
+      </label>
+    </fieldset>
+    <fieldset><legend>Notify for these markets</legend><div class="chips" id="setAlertSym"></div></fieldset>
+    <fieldset><legend>Markets the desks scan</legend><div class="chips" id="setInstr"></div></fieldset>
+    <fieldset><legend>Session windows (New York time)</legend><div id="setSess"></div></fieldset>
+    <fieldset><legend>Muted desks</legend><div class="chips" id="setMute"></div></fieldset>
     <fieldset><legend>Data feed</legend>
       <label class="row"><input type="radio" name="mode" value="live"> Live market data (Yahoo, about 10 min delayed)</label>
-      <label class="row"><input type="radio" name="mode" value="demo"> Simulated feed (for testing alerts when markets are closed)</label>
+      <label class="row"><input type="radio" name="mode" value="demo"> Simulated feed (to watch the office work when markets are closed)</label>
     </fieldset>
-    <fieldset><legend>Markets</legend><div class="chips" id="setInstr"></div></fieldset>
-    <fieldset><legend>Session windows (New York time)</legend><div id="setSess"></div></fieldset>
-    <fieldset><legend>Alerts</legend>
-      <label class="row"><input type="checkbox" name="sound"> Play a sound</label>
-      <label class="row"><input type="checkbox" name="notify"> Desktop notifications</label>
-      <label class="stack">Phone push via the free ntfy app: topic name
-        <input name="ntfy" placeholder="e.g. my-desks-7f3k" autocomplete="off" spellcheck="false">
-        <small>Install ntfy on your phone and subscribe to the same topic. Pick something hard to guess; anyone with the name can read it.</small>
-      </label>
-      <label class="stack">A+ model desk: lowest grade that alerts
-        <select name="minGrade"><option value="A+">A+ only</option><option value="A">A and better</option><option value="B">Everything (B and better)</option></select>
-      </label>
-    </fieldset>
-    <fieldset><legend>Notify me for these markets (every market still shows in the feed)</legend><div class="chips" id="setAlertSym"></div></fieldset>
-    <fieldset><legend>Muted desks</legend><div class="chips" id="setMute"></div></fieldset>
-    <div class="dlg-actions"><button class="btn ghost" value="cancel">Cancel</button><button class="btn" id="testAlert" type="button">Send test alert</button><button class="btn primary" value="save">Save</button></div>
+    <div class="dlg-actions"><button class="btn ghost" value="cancel">Cancel</button><button class="btn" id="testAlert" type="button">Fire a test VP call</button><button class="btn primary" value="save">Save</button></div>
   </form>
 </dialog>
 

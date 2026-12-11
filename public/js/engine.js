@@ -116,3 +116,44 @@ export async function loadAll(settings, mode, onProgress) {
   }));
   return { data: out, errors, delay };
 }
+
+// ---------- Confidence: how likely TP1 is hit before the stop ----------
+// Built only from setups that had already resolved before this one fired (no peeking),
+// shrunk toward the desk's overall record, then nudged by confluence and grade.
+export const VP_THRESHOLD = 0.6;
+export function scoreAll(sigs) {
+  const asc = [...sigs].sort((a, b) => a.t - b.t);
+  const done = s => ['win', 'loss', 'timeout'].includes(s.status);
+  const endT = s => s.t + ((s.bars || MAXBARS) + 1) * 5 * 60e3;
+  for (const s of asc) {
+    let wd = 0, nd = 0, ws = 0, ns = 0;
+    for (const o of asc) {
+      if (o.t >= s.t) break;
+      if (o.desk !== s.desk || !done(o) || endT(o) > s.t) continue;
+      const w = o.status === 'win' ? 1 : o.status === 'timeout' && o.r > 0 ? 0.5 : 0;
+      nd++; wd += w; if (o.sym === s.sym) { ns++; ws += w; }
+    }
+    const pDesk = (wd + 0.8) / (nd + 2);            // prior 40% with weight 2
+    const pHist = (ws + 4 * pDesk) / (ns + 4);      // market record shrunk to desk record
+    let agree = 0, against = 0;
+    for (const o of sigs) {
+      if (o === s || o.sym !== s.sym || o.desk === s.desk || Math.abs(o.t - s.t) > 30 * 60e3 || o.t > s.t) continue;
+      if (o.dir === s.dir) agree++; else against++;
+    }
+    const gradeAdj = { 'A+': 0.06, A: 0.02, B: -0.08, Context: -0.05 }[s.grade] || 0;
+    const adj = Math.min(0.15, agree * 0.06) - against * 0.06 + gradeAdj;
+    const conf = Math.max(0.05, Math.min(0.9, pHist + adj));
+    const R1 = s.zPath ? 1.33 : Math.abs(s.tp1 - s.entry) / Math.abs(s.entry - s.stop);
+    s.conf = conf; s.ev = conf * R1 - (1 - conf);
+    s.confWhy = { n: ns, rate: ns ? ws / ns : null, nd, deskRate: nd ? wd / nd : null, agree, against, gradeAdj };
+    s.vp = conf >= VP_THRESHOLD && s.ev > 0 && nd >= 5;
+  }
+  // the VP calls one trade per market per 30 minutes: the first qualifying one
+  const last = {};
+  for (const s of asc) {
+    if (!s.vp) continue;
+    if (last[s.sym] && s.t - last[s.sym] < 30 * 60e3) { s.vp = false; s.vpDup = true; continue; }
+    last[s.sym] = s.t;
+  }
+  return sigs;
+}

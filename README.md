@@ -1,6 +1,10 @@
 # Quant Office
 
-A virtual trading office for futures traders. Two floors of desks, each running one strategy, scan **NQ, ES, YM, RTY, GC, SI, CL and HG** during the **Asia, London and New York opens** (New York time) and alert you with entry, stop and targets when a setup fires.
+A living trading tower for futures traders. Walk in from the street, take the elevator, and watch twelve analysts work: their screens sweep live charts, their speech bubbles report what they are measuring on each market, and they jump up when a setup fires. The trade board on floor 3 posts every setup. The VP in the penthouse calls only setups whose estimated chance of reaching TP1 before the stop is **60% or more** with positive expected value, and those are the ones that notify you by default.
+
+Confidence is estimated from how that desk's earlier setups (on that market and overall) actually played out before the new one fired, shrunk toward a 40% prior, then adjusted for agreement between desks and the A+/A/B grade. It is an estimate, not a guarantee.
+
+The office layout: Two floors of desks, each running one strategy, scan **NQ, ES, YM, RTY, GC, SI, CL and HG** during the **Asia, London and New York opens** (New York time) and alert you with entry, stop and targets when a setup fires.
 
 - **Floor 1, Quant:** Turtle breakout, trend momentum (EMA cross + time-series momentum), RSI(2)/Bollinger mean reversion, VWAP σ-band reversion, opening range breakout, stat-arb pairs (NQ/ES, ES/YM, GC/SI, RTY/ES).
 - **Floor 2, ICT / SMC:** liquidity sweeps, market structure shift, fair value gap returns, Silver Bullet, SMT divergence, and the full A+ (2022) model graded A+ / A / B.
