@@ -67,7 +67,7 @@ let scK = 0;
 export function renderShot() {
   if (!$('#scPerson').firstChild) { $('#scPerson').innerHTML = personSVG('Dominic'); $('#scWindow').innerHTML = windowStrip('sc'); }
   const S = A.S, now = Date.now(), f = focusActive();
-  const calls = S.sigs.filter(s => s.sc).slice(0, 12);
+  const calls = S.sigs.filter(s => s.sc).slice(0, 40);
   const gauge = sym => {
     const v = stance(sym), c = S.ctxs[sym], px = c ? A.fmtP(sym, c.b.at(-1).c) : '—';
     const word = v > 0.35 ? 'LONG BIAS' : v < -0.35 ? 'SHORT BIAS' : 'NEUTRAL';
@@ -77,13 +77,16 @@ export function renderShot() {
       <small>${word} · ${v >= 0 ? '+' : ''}${(v * 100).toFixed(0)}</small></div>`;
   };
   $('#scScreens').innerHTML = SC_SYMS.map(gauge).join('');
-  $('#scCalls').innerHTML = calls.length ? calls.map(s => {
+  const scHTML = s => {
     const live = now < A.validity(s) && ['pending', 'open'].includes(s.status);
     return `<li class="call sc ${A.S.fresh.has(s.id) ? 'fresh' : ''} ${live ? '' : 'done'}" data-sig="${esc(s.id)}" tabindex="0">
       <div class="ct"><span class="dir ${s.dir}">${s.dir}</span><span class="sym">${esc(s.sym)}</span><span class="big">${pct(s.conf)}</span>${onFocus(s, f) ? '<span class="fbadge">FOCUS</span>' : ''}<span class="st ${live ? 'open' : s.status}">${live ? 'TAKE IT NOW · valid to ' + hhmm(A.validity(s)) : esc(A.status(s))}</span><span class="tm" style="margin-left:auto;color:var(--ink-2)">${A.when(s.t)}</span></div>
       <p class="say">${live ? 'Take it: ' : ''}${A.planLine(s)}</p>
       <small class="sub">${esc(deskById[s.desk].analyst)} (${esc(deskById[s.desk].name)}) · ${s.scWith ? `${s.scWith} other quant desk${s.scWith > 1 ? 's' : ''} agreed` : 'no quant desk disagreed in the last hour'}${s.vp ? ' · also a VP call' : ''}</small></li>`;
-  }).join('') : '<li class="empty">No quant setup on NQ or ES has cleared Dominic\'s bar yet. He waits for 55%+ confidence with no quant desk pointing the other way.</li>';
+  };
+  const isLive = s => now < A.validity(s) && ['pending', 'open'].includes(s.status), liveC = calls.filter(isLive), recent = calls.filter(s => !isLive(s));
+  $('#scCalls').innerHTML = (liveC.length ? liveC.map(scHTML).join('') : '<li class="quiet"><b>No live call right now.</b><span>Dominic waits for a quant setup on NQ or ES at 55%+ with no quant desk pointing the other way.</span></li>') + (recent.length ? '<li class="subhead">Most recent</li>' + recent.slice(0, 2).map(scHTML).join('') : '');
+  $('#scHist').innerHTML = recent.map(scHTML).join('') || '<li class="empty">No calls yet.</li>';
   // desk table
   const rows = DESKS.filter(d => QUANT_FLOORS.includes(d.floor)).map(d => `<tr data-desk="${d.id}" tabindex="0"><td><b>${esc(d.analyst)}</b> <small class="sub">${esc(d.name)}</small></td>${SC_SYMS.map(sym => { const p = S.prox[d.id]?.[sym] || { p: 0 }; return `<td><span class="dir ${p.side || ''}">${p.side || '—'}</span> <span class="meter sm"><i style="width:${Math.round(p.p * 100)}%"></i></span><br><small class="sub">${esc(p.note || '')}</small></td>`; }).join('')}</tr>`).join('');
   $('#scDesks').innerHTML = `<div class="scroll"><table class="sc-table"><thead><tr><th>Desk</th>${SC_SYMS.map(s => `<th>${s}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;

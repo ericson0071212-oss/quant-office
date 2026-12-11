@@ -9,6 +9,7 @@ import { buildingSVG, lobbySVG, windowStrip, skyAt, planSVG, floor3dSVG, SCREENS
 import * as F from './floors.js';
 import { shotCalls } from './engine.js';
 import { prep } from './ict.js';
+import { DEEP } from './deep.js';
 
 {
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -29,7 +30,7 @@ const S = {
   scene: SCENES.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'street',
   alertsOn: store.get('alertsOn', false), seen: new Set(store.get('seen', [])), fresh: new Set(), first: true,
   ctxs: {}, sigs: [], stats: {}, prox: {}, modeUsed: settings.mode, delay: null, updated: null, loading: true,
-  desk: {}, chatter: [], view: null, boardFilter: 'all', extraCalls: [], focus: store.get('focus', null), floorView: store.get('floorView', '3d') === 'plan' ? 'plan' : '3d', solo: null,
+  desk: {}, chatter: [], view: null, boardFilter: 'all', extraCalls: [], focus: store.get('focus', null), tabs: {}, more: {}, floorView: store.get('floorView', '3d') === 'plan' ? 'plan' : '3d', solo: null,
 };
 for (const d of DESKS) S.desk[d.id] = { k: DESKS.indexOf(d) * 3, phase: Math.random(), alertUntil: 0, vp: false, sig: null };
 const fmtP = (sym, v) => v == null || !isFinite(v) ? '—' : Number(v).toLocaleString('en-US', { minimumFractionDigits: INSTR[sym].dp, maximumFractionDigits: INSTR[sym].dp });
@@ -56,6 +57,7 @@ function tick() {
   const open = marketOpen(now);
   $('#mkt').textContent = open ? 'Futures open' : 'Futures closed'; $('#mkt').className = 'pill ' + (open ? 'ok' : 'bad');
   const st = sessionText(now);
+  { const c = $('#chipTxt'); if (c) { const cur = sessionAt(now, settings.sessions); c.textContent = !open ? 'Closed' : cur ? `${cur.name.replace(' open', '')} live` : st.txt.split(' · ')[1]?.toLowerCase().replace(/^\w/, m => m.toUpperCase()) || 'Open'; $('#statusChip').dataset.state = S.modeUsed === 'demo' ? 'sim' : open ? 'live' : 'closed'; } }
   $('#sessPill').textContent = st.txt.charAt(0) + st.txt.slice(1).toLowerCase();
   const led = $('#floorLed'); if (led) { led.textContent = st.txt; led.classList.toggle('live', st.live); }
   $('#hh')?.style.setProperty('transform', `rotate(${(n.hh % 12) * 30 + n.mm / 2}deg)`);
@@ -91,7 +93,7 @@ function renderStreet() {
   if (!$('#cityWrap').firstChild || S.skyName !== skyAt().name) { $('#cityWrap').innerHTML = buildingSVG(); S.skyName = skyAt().name; setTickers(); }
   const d = today(), td = S.sigs.filter(s => ny(s.t).date === d);
   const on = DESKS.filter(x => deskActive(x, settings)).length;
-  $('#streetStats').innerHTML = `<div><b>${td.length}</b><small>setups today</small></div><div><b style="color:var(--gold)">${td.filter(s => s.vp).length}</b><small>VP calls today</small></div><div><b>${on ? on : DESKS.length}</b><small>${on ? 'desks in a live window' : 'analysts prepping'}</small></div>`;
+  $('#streetStats').innerHTML = `<div><b>${td.length}</b><small>setups today</small></div><div><b style="color:var(--gold)">${td.filter(s => s.vp).length}</b><small>VP calls today</small></div>`;
   const recent = Date.now() - 20 * 60e3 - (S.delay || 600) * 1000;
   for (const f of DESK_FLOORS) $(`.fband[data-go=${f}]`)?.classList.toggle('alarmed', S.sigs.some(s => deskById[s.desk].floor === f && s.t > recent));
   $('.fband[data-go=shot]')?.classList.toggle('alarmed', S.sigs.some(s => s.sc && s.t > recent));
@@ -105,10 +107,14 @@ function renderLobby() {
   const d = today(), td = S.sigs.filter(s => ny(s.t).date === d);
   const cnt = f => td.filter(s => deskById[s.desk].floor === f).length;
   const extra = { ph: `${td.filter(s => s.vp).length} calls today`, shot: `${td.filter(s => s.sc).length} calls today`, ceo: F.focusActive() ? 'focus set' : 'no focus yet', log: `${F.J.trades().length} trades`, lab: `${cnt('lab')} setups`, board: `${td.length} posted`, ict: `${cnt('ict')} setups`, quant: `${cnt('quant')} setups`, dir: 'search', garage: '' };
-  const rows = F.LEVELS.filter(x => x[0] !== 'lobby').map(([id, n, name, sub]) => [id, n, name, sub, extra[id] || '']);
+  const byId = Object.fromEntries(F.LEVELS.map(x => [x[0], x]));
+  const DEPTS = [['Decisions', ['ph', 'shot']], ['Your desk', ['ceo', 'log', 'garage']], ['Research', ['lab', 'ict', 'quant']], ['Operations', ['board', 'dir']]];
   const lb = $('#lobbyBoard');
   if (lb) lb.innerHTML = tickerItems().slice(0, 8).map((it, k) => `<text x="${k < 4 ? 590 : 750}" y="${196 + (k % 4) * 28}" class="lb-row" fill="${it.up ? '#3cf0a8' : '#ff6b6b'}">${esc(it.txt.replace(/ [▲▼].*$/, ''))} ${it.up ? '▲' : '▼'}</text>`).join('');
-  $('#directory').innerHTML = rows.map(([id, n, name, sub, c]) => `<li><button class="dir-item" data-go="${id}"><span class="n">${n}</span><span><b>${name}</b><small>${sub}</small></span><span class="cnt">${c}</span></button></li>`).join('');
+  const hot = []; for (const d of DESKS) for (const [sym, x] of Object.entries(S.prox[d.id] || {})) hot.push({ d, sym, p: x.p }); hot.sort((a, b) => b.p - a.p);
+  const live = S.sigs.find(s => s.vp && Date.now() < validity(s) && ['pending', 'open'].includes(s.status)), fo = F.focusText();
+  const glance = `<li class="glance"><button data-go="ceo"><small>Focus</small><b>${fo ? esc(fo.split(' · ')[0]) : 'Not set'}</b></button><button data-go="ph"><small>Live call</small><b>${live ? `${live.sym} ${live.dir}` : 'None'}</b></button>${hot[0] ? `<button data-go="${hot[0].d.floor}"><small>Hottest desk</small><b>${esc(hot[0].d.analyst)} · ${hot[0].sym}</b></button>` : ''}</li>`;
+  $('#directory').innerHTML = glance + DEPTS.map(([dep, ids]) => `<li class="dept">${dep}</li>` + ids.map(id => { const [, n, name, sub] = byId[id]; return `<li><button class="dir-item" data-go="${id}"><span class="n">${n}</span><span><b>${name}</b><small>${sub}</small></span><span class="cnt">${extra[id] || ''}</span></button></li>`; }).join('')).join('');
 }
 
 // ---------- desk floors ----------
@@ -116,7 +122,7 @@ function buildFloor(floor) {
   const f = FLOORS.find(x => x.id === floor);
   $('#floorNum').textContent = LABEL[floor];
   $('#floorName').textContent = f.name;
-  $('#floorBlurb').textContent = f.blurb + ' Every analyst scans all markets nonstop; setups fire only inside the session windows.';
+  $('#floorBlurb').textContent = f.blurb + ' Every analyst scans all markets nonstop; setups fire only inside the session windows.'; $('#floorBlurb').classList.remove('open');
   $('#wall').innerHTML = windowStrip(floor);
   const ds = DESKS.filter(d => d.floor === floor);
   $('#desks').innerHTML = ds.map((d, k) => `<div class="ws scanning" data-desk="${d.id}" style="--h:${d.hue};--d:-${k * 1.3}s" tabindex="0" role="button" aria-label="${esc(d.analyst)}, ${esc(d.name)} desk">
@@ -246,7 +252,7 @@ function updateFloor(scan) {
   const list = [];
   for (const d of DESKS.filter(d => d.floor === S.scene)) for (const [sym, p] of Object.entries(S.prox[d.id] || {})) list.push({ d, sym, ...p });
   list.sort((a, b) => b.p - a.p);
-  $('#forming').innerHTML = list.slice(0, 7).map(x => `<li data-desk="${x.d.id}"><span><b>${x.sym}</b> ${x.side ? `<span class="dir ${x.side}">${x.side}</span>` : ''} ${esc(x.d.name)}<br><small>${esc(x.note)}</small></span><span class="meter"><i style="width:${Math.round(x.p * 100)}%;background:${x.p >= 0.9 ? 'var(--short)' : x.p >= 0.7 ? 'var(--warn)' : 'var(--accent)'}"></i></span><span class="num">${Math.round(x.p * 100)}</span></li>`).join('') || '<li class="empty">Desks are warming up…</li>';
+  $('#forming').innerHTML = list.slice(0, S.more.forming ? 12 : 4).map(x => `<li data-desk="${x.d.id}"><span><b>${x.sym}</b> ${x.side ? `<span class="dir ${x.side}">${x.side}</span>` : ''} ${esc(x.d.name)}<br><small>${esc(x.note)}</small></span><span class="meter"><i style="width:${Math.round(x.p * 100)}%;background:${x.p >= 0.9 ? 'var(--short)' : x.p >= 0.7 ? 'var(--warn)' : 'var(--accent)'}"></i></span><span class="num">${Math.round(x.p * 100)}</span></li>`).join('') || '<li class="empty">Desks are warming up…</li>';
 }
 function chatterLine(d, text, cls = '') {
   S.chatter.unshift({ t: Date.now(), who: d.analyst, text, cls });
@@ -287,7 +293,7 @@ function tileHTML(s) {
 function renderBoard() {
   $$('#boardFilter button').forEach(b => b.setAttribute('aria-pressed', b.dataset.bf === S.boardFilter));
   const f = S.boardFilter;
-  const list = S.sigs.filter(s => f === 'all' || (f === 'vp' ? s.vp : f === 'sc' ? s.sc : f === 'focus' ? F.onFocus(s) : deskById[s.desk].floor === f)).slice(0, 120);
+  const list = S.sigs.filter(s => f === 'all' || (f === 'vp' ? s.vp : f === 'sc' ? s.sc : f === 'focus' ? F.onFocus(s) : deskById[s.desk].floor === f)).slice(0, S.more.tiles ? 120 : 24);
   $('#tiles').innerHTML = list.map(tileHTML).join('') || '<li class="empty">No setups in the loaded data yet.</li>';
   renderHeat();
 }
@@ -308,16 +314,20 @@ function renderHeat() {
 function validity(s) { return s.t + (s.type === 'limit' ? 60 : 15) * 60e3 + (S.delay || 600) * 1000; }
 function renderVP() {
   if (!$('#vpPerson').firstChild) { $('#vpPerson').innerHTML = personSVG('Vivian'); $('#vpWindow').innerHTML = windowStrip('vp'); }
-  const calls = [...S.extraCalls, ...S.sigs.filter(s => s.vp)].slice(0, 12);
+  const allCalls = [...S.extraCalls, ...S.sigs.filter(s => s.vp)];
   const now = Date.now();
-  $('#vpCalls').innerHTML = calls.length ? calls.map(s => {
+  const isLive = s => now < validity(s) && ['pending', 'open'].includes(s.status);
+  const callHTML = s => {
     const live = now < validity(s) && ['pending', 'open'].includes(s.status), i = INSTR[s.sym], risk = s.zPath ? null : Math.abs(s.entry - s.stop);
     const plan = planLine(s);
     return `<li class="call ${S.fresh.has(s.id) ? 'fresh' : ''} ${live ? '' : 'done'}" data-sig="${esc(s.id)}" tabindex="0">
       <div class="ct"><span class="dir ${s.dir}">${s.dir}</span><span class="sym">${esc(s.sym)}</span>${s.grade ? `<span class="grade">${esc(s.grade)}</span>` : ''}<span class="big">${pct(s.conf)}</span>${F.onFocus(s) ? '<span class="fbadge">FOCUS</span>' : ''}<span class="st ${live ? 'open' : s.status}">${live ? 'TAKE IT NOW · valid to ' + hhmm(validity(s)) : esc(status(s))}</span><span class="tm" style="margin-left:auto;color:var(--ink-2)">${when(s.t)}</span></div>
       <p class="say">${s.test ? '<b>Test call.</b> ' : ''}${live ? 'Take it: ' : ''}${plan}</p>
       <small class="sub">${esc(deskById[s.desk].analyst)} (${esc(deskById[s.desk].name)}) · ${confLine(s)}</small></li>`;
-  }).join('') : `<li class="empty">No trade has reached 60% yet. Vivian is reviewing every setup the desks send up; she'll call you the moment one qualifies.</li>`;
+  };
+  const liveC = allCalls.filter(isLive), recent = allCalls.filter(s => !isLive(s));
+  $('#vpCalls').innerHTML = (liveC.length ? liveC.map(callHTML).join('') : `<li class="quiet"><b>No live call right now.</b><span>Vivian is reviewing every setup the desks send up and will call you the moment one reaches 60%.</span></li>`) + (recent.length ? `<li class="subhead">Most recent</li>` + recent.slice(0, 2).map(callHTML).join('') : '');
+  $('#vpHist').innerHTML = recent.slice(0, 40).map(callHTML).join('') || '<li class="empty">No calls yet.</li>';
   const passed = S.sigs.filter(s => !s.vp).slice(0, 10);
   $('#vpPassed').innerHTML = passed.map(s => `<li data-sig="${esc(s.id)}"><span class="dir ${s.dir}">${s.dir}</span><b>${esc(s.sym)}</b> ${esc(deskById[s.desk].name)} <span class="conf">${pct(s.conf)}</span><span style="color:var(--ink-2)">${when(s.t)} · ${s.vpDup ? 'already called this market' : s.ev <= 0 ? 'negative expectancy' : 'below 60%'}</span></li>`).join('') || '<li class="empty">Nothing reviewed yet.</li>';
   const res = S.sigs.filter(s => s.vp && ['win', 'loss', 'timeout'].includes(s.status));
@@ -346,7 +356,7 @@ function vpTalk() {
     scr.innerHTML = r ? `<div class="vps"><small>REVIEWING</small><b>${esc(r.sym)} ${r.dir.toUpperCase()}</b><span>${esc(deskById[r.desk].name)}</span><div class="g"><i style="width:${Math.round(r.conf * 100)}%;background:${r.vp ? 'var(--gold)' : '#3f7bd8'}"></i><em></em></div><b class="${r.vp ? 'ok' : ''}">${pct(r.conf)} ${r.vp ? 'CALL' : 'PASS'}</b></div>
       <div class="vps"><small>DESKS FIRING TODAY</small>${FLOORS.map(f => `<span>${esc(f.name)}: <b>${S.sigs.filter(s => deskById[s.desk].floor === f.id && ny(s.t).date === today()).length}</b></span>`).join('')}<span>VP calls: <b class="ok">${S.sigs.filter(s => s.vp && ny(s.t).date === today()).length}</b></span></div>` : '';
   }
-  if (live) { b.className = 'bubble vp-bubble fire'; b.innerHTML = `<b>Take ${live.sym} ${live.dir.toUpperCase()}</b> at ${fmtP(live.sym, live.entry)}, stop ${fmtP(live.sym, live.stop)}. I'm ${pct(live.conf)} on this one.`; return; }
+  if (live) { b.className = 'bubble vp-bubble fire'; b.innerHTML = `<b>Take ${live.sym} ${live.dir.toUpperCase()}</b> at ${fmtP(live.sym, live.entry)}${live.stop != null && isFinite(live.stop) ? `, stop ${fmtP(live.sym, live.stop)}` : ' (pairs trade, plan below)'}. I'm ${pct(live.conf)} on this one.`; return; }
   const recent = S.sigs.slice(0, 8);
   const forming = [];
   for (const d of DESKS) for (const [sym, x] of Object.entries(S.prox[d.id] || {})) forming.push({ d, sym, ...x });
@@ -371,22 +381,35 @@ function openView(v, refresh) {
   if (cv) { const s = [...S.extraCalls, ...S.sigs].find(x => x.id === v.id); if (S.ctxs[s.sym]) { const draw = () => drawChart(cv, S.ctxs[s.sym].b, s.test ? null : s, x => fmtP(s.sym, x)); draw(); S.ro?.disconnect(); S.ro = new ResizeObserver(draw); S.ro.observe(cv); } }
 }
 function closeView() { S.view = null; S.ro?.disconnect(); $('#drawer').hidden = true; }
+function tabbed(key, tabs) {
+  const cur = S.tabs[key] && tabs.some(t => t[0] === S.tabs[key]) ? S.tabs[key] : tabs[0][0];
+  return `<div class="tabbed" data-tabkey="${key}"><div class="tabs" role="tablist">${tabs.map(([id, label]) => `<button role="tab" data-tab="${id}" aria-selected="${id === cur}">${label}</button>`).join('')}</div>
+    ${tabs.map(([id, , html]) => `<div class="tabp" data-pane="${id}" ${id === cur ? '' : 'hidden'}>${html}</div>`).join('')}</div>`;
+}
 function deskView(d) {
-  const st = S.stats[d.id] || {}, sigs = S.sigs.filter(s => s.desk === d.id);
+  const st = S.stats[d.id] || {}, sigs = S.sigs.filter(s => s.desk === d.id), dp = DEEP[d.id] || {};
+  const sym = focusSym(d.id), pr = (sym && S.prox[d.id]?.[sym]) || { p: 0, note: '' }, last = sigs[0];
+  const live = deskActive(d, settings);
   const rows = symsOn().map(sym => {
     const c = S.ctxs[sym], p = S.prox[d.id]?.[sym] || {}, mine = sigs.filter(s => s.sym === sym), res = mine.filter(s => ['win', 'loss', 'timeout'].includes(s.status));
-    return `<tr><td><b>${sym}</b><br><small class="sub">${esc(INSTR[sym].name)}</small></td><td class="n">${fmtP(sym, c.b.at(-1).c)}</td><td>${esc(p.note || '')}</td><td class="n">${Math.round((p.p || 0) * 100)}</td><td class="n">${mine.length}</td><td class="n">${res.length ? pct(res.filter(s => s.status === 'win').length / res.length) : '—'}</td></tr>`;
+    return `<tr><td><b>${sym}</b></td><td class="n">${fmtP(sym, c.b.at(-1).c)}</td><td>${esc(p.note || '')}</td><td class="n"><span class="meter sm"><i style="width:${Math.round((p.p || 0) * 100)}%"></i></span></td><td class="n">${mine.length}</td><td class="n">${res.length ? pct(res.filter(s => s.status === 'win').length / res.length) : '—'}</td></tr>`;
   }).join('');
-  return `<h2 id="dTitle">${esc(d.analyst)} · ${esc(d.name)}</h2><p class="sub">${esc(FLOORS.find(f => f.id === d.floor).name)} · ${deskActive(d, settings) ? 'in a live window, setups can fire' : 'outside the windows, prepping levels'}</p>
-    <div class="rule"><b>The rule.</b> ${esc(d.rule)}<br><small class="sub">From: ${esc(d.source)}${d.url ? ` · <a href="${esc(d.url)}" target="_blank" rel="noopener">read the paper</a>` : ''}</small></div>
-    ${c0(d)}
-    <div class="big-lv"><div><small>Setups, last 5 days</small><b>${st.n ?? 0}</b></div><div><small>Hit TP1 first</small><b>${st.wr == null ? '—' : pct(st.wr)}</b></div><div><small>Average</small><b>${st.avg == null ? '—' : rTxt(st.avg)}</b></div><div><small>Sent to the VP</small><b>${sigs.filter(s => s.vp).length}</b></div></div>
-    <h3>What ${esc(d.analyst)} sees right now</h3>
-    <div class="scroll"><table><thead><tr><th>Market</th><th class="n">Last</th><th>Reading</th><th class="n">Close</th><th class="n">Setups</th><th class="n">Win</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <h3>Setups found</h3>
-    ${sigs.length ? `<div class="scroll"><table><thead><tr><th>Time (NY)</th><th>Market</th><th>Side</th><th class="n">Entry</th><th class="n">Conf.</th><th>Result</th></tr></thead><tbody>
-    ${sigs.slice(0, 60).map(s => `<tr class="trow" data-sig="${esc(s.id)}" tabindex="0"><td>${when(s.t)}</td><td><b>${esc(s.sym)}</b>${s.grade ? ` <span class="grade">${esc(s.grade)}</span>` : ''}</td><td><span class="dir ${s.dir}">${s.dir}</span></td><td class="n">${fmtP(s.sym, s.entry)}</td><td class="n">${pct(s.conf)}${s.vp ? ' ★' : ''}</td><td><span class="st ${s.status}">${esc(status(s))}</span></td></tr>`).join('')}</tbody></table></div>` : '<p class="sub">No setups in the loaded data yet.</p>'}
-    <p class="sub" style="margin-top:14px">Results replay each setup on the following 5-minute bars: a win is TP1 before the stop (same-bar ties count as losses), limits must fill within an hour, trades still open after four hours close at market. No costs or slippage.</p>`;
+  const overview = `<p class="lede">${esc(dp.summary || d.rule)}</p>
+    <div class="now-card"><small>${live ? 'Live now' : 'Prepping, outside its window'}</small><b>${sym ? esc(sym) : '—'} · ${Math.round(pr.p * 100)}% of the way to a setup</b><div class="confbar slim"><i style="width:${Math.round(pr.p * 100)}%"></i></div><span>${esc(pr.note || '')}</span></div>
+    <div class="big-lv"><div><small>Setups, 5 days</small><b>${st.n ?? 0}</b></div><div><small>Hit TP1 first</small><b>${st.wr == null ? '—' : pct(st.wr)}</b></div><div><small>Average</small><b>${st.avg == null ? '—' : rTxt(st.avg)}</b></div><div><small>To the VP</small><b>${sigs.filter(s => s.vp).length}</b></div></div>
+    ${last ? `<h3>Latest setup</h3><button class="last-sig" data-sig="${esc(last.id)}"><span class="dir ${last.dir}">${last.dir}</span><b>${esc(last.sym)}</b> at <span class="num">${fmtP(last.sym, last.entry)}</span><span class="sub">${when(last.t)} · ${pct(last.conf)} · ${esc(status(last))}</span></button>` : ''}`;
+  const method = `${dp.how ? `<ol class="steps">${dp.how.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : `<p>${esc(d.rule)}</p>`}
+    ${dp.math ? `<div class="mathbox"><small>The core formula</small><code>${esc(dp.math)}</code></div>` : ''}
+    ${dp.works ? `<div class="wf"><div class="w"><small>Works best</small><p>${esc(dp.works)}</p></div><div class="f"><small>Struggles</small><p>${esc(dp.fails)}</p></div></div>` : ''}
+    ${dp.manage ? `<div class="manage"><small>Managing the trade</small><p>${esc(dp.manage)}</p></div>` : ''}
+    <p class="src">Source: ${esc(d.source)}${d.url ? ` · <a href="${esc(d.url)}" target="_blank" rel="noopener">read the paper</a>` : ''}</p>
+    ${c0(d)}`;
+  const markets = `<div class="scroll"><table><thead><tr><th>Market</th><th class="n">Last</th><th>Reading</th><th class="n">Close</th><th class="n">Setups</th><th class="n">Win</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  const setups = sigs.length ? `<div class="scroll"><table><thead><tr><th>Time (NY)</th><th>Market</th><th>Side</th><th class="n">Entry</th><th class="n">Conf.</th><th>Result</th></tr></thead><tbody>
+    ${sigs.slice(0, 40).map(s => `<tr class="trow" data-sig="${esc(s.id)}" tabindex="0"><td>${when(s.t)}</td><td><b>${esc(s.sym)}</b>${s.grade ? ` <span class="grade">${esc(s.grade)}</span>` : ''}</td><td><span class="dir ${s.dir}">${s.dir}</span></td><td class="n">${fmtP(s.sym, s.entry)}</td><td class="n">${pct(s.conf)}${s.vp ? ' ★' : ''}</td><td><span class="st ${s.status}">${esc(status(s))}</span></td></tr>`).join('')}</tbody></table></div>
+    <p class="sub">Each setup is replayed on the next 5-minute bars: a win is TP1 before the stop (ties count as losses), limits must fill within an hour, and trades still open after four hours close at market. No costs or slippage.</p>` : '<p class="sub">No setups in the loaded data yet.</p>';
+  return `<h2 id="dTitle">${esc(d.analyst)} · ${esc(d.name)}</h2><p class="sub">${esc(FLOORS.find(f => f.id === d.floor).name)}</p>
+    ${tabbed('desk', [['overview', 'Overview', overview], ['method', 'How it works', method], ['markets', 'Markets', markets], ['setups', `Setups <i class="cnt">${sigs.length}</i>`, setups]])}`;
 }
 function c0(d) { const r = S.ctxs[symsOn()[0]]?.read?.[d.id]; return r && Object.keys(r).length ? `<p class="sub">Live readings on ${symsOn()[0]}: ${Object.entries(r).map(([k, v]) => `${esc(k)} <b class="num">${esc(v)}</b>`).join(' · ')}</p>` : ''; }
 function sigView(s) {
@@ -583,6 +606,12 @@ async function unlockAudio() { try { actx = actx || new (window.AudioContext || 
 
 // ---------- events ----------
 document.addEventListener('click', e => {
+  const tb = e.target.closest('[data-tab]');
+  if (tb) { const box = tb.closest('.tabbed') || tb.closest('[data-tabkey]').parentElement; const key = tb.closest('[data-tabkey]').dataset.tabkey; S.tabs[key] = tb.dataset.tab;
+    box.querySelectorAll(':scope [data-tab]').forEach(b => b.setAttribute('aria-selected', b === tb)); box.querySelectorAll(':scope .tabp').forEach(p => { if (p.closest('.tabbed') === box || !p.closest('.tabbed')) p.hidden = p.dataset.pane !== tb.dataset.tab; }); return; }
+  const mo = e.target.closest('[data-more]'); if (mo) { const k = mo.dataset.more; S.more[k] = !S.more[k]; mo.textContent = S.more[k] ? 'Show less' : (k === 'forming' ? 'Show all' : 'Show more'); mo.closest('section')?.classList.toggle('expanded', S.more[k]); if (k === 'tiles') renderBoard(); else updateFloor(false); return; }
+  const ch = e.target.closest('#statusChip'); if (ch) { const pop = $('#chipPop'); pop.hidden = !pop.hidden; ch.setAttribute('aria-expanded', !pop.hidden); return; } else if (!e.target.closest('#chipPop')) $('#chipPop').hidden = true;
+  const bl = e.target.closest('.floor-title p'); if (bl) { bl.classList.toggle('open'); return; }
   const vb = e.target.closest('[data-view]'); if (vb) { setFloorView(vb.dataset.view); updateFloor(false); return; }
   const d3 = e.target.closest('[data-desk3]'); if (d3) { unlockAudio(); enterDesk(d3.dataset.desk3); return; }
   const so = e.target.closest('[data-solo]'); if (so) { if (so.dataset.solo === 'back') leaveDesk(); else stepDesk(so.dataset.solo === 'next' ? 1 : -1); return; }

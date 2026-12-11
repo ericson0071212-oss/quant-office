@@ -16,9 +16,7 @@
   <button class="brand" data-go="street" aria-label="Back to the street"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M11 28V8l5-4 5 4v20"/><path d="M14 12h4M14 17h4M14 22h4" class="b2"/></svg><span>Quant Office</span></button>
   <div class="hud-loc"><small id="hudLocN">Street</small><b id="hudLoc">Arrival</b></div>
   <div class="clock"><b id="clock">--:--:--</b><small>New York</small></div>
-  <span class="pill" id="mkt">Market</span>
-  <span class="pill" id="feed">Loading data…</span>
-  <span class="pill sess" id="sessPill"></span>
+  <div class="chip-wrap"><button class="status-chip" id="statusChip" aria-expanded="false"><i class="sdot"></i><span id="chipTxt">Loading…</span></button><div class="chip-pop" id="chipPop" hidden><div><small>Market</small><span class="pill" id="mkt">Market</span></div><div><small>Data</small><span class="pill" id="feed">Loading data…</span></div><div><small>Session</small><span class="pill sess" id="sessPill"></span></div></div></div>
   <div class="hud-actions">
     <button class="btn ghost cmdbtn" id="cmdBtn" aria-label="Search and jump (Ctrl K)">Search <kbd>Ctrl K</kbd></button>
     <button class="btn vpbtn" data-go="ph" title="VP calls today"><span>VP calls</span><b id="vpCount">0</b></button>
@@ -34,9 +32,9 @@
     <div id="cityWrap"></div>
     <div class="street-card">
       <span class="eyebrow">Institutional futures research · New York</span><h1>Quant Office</h1>
-      <p>Eighteen analysts on three floors scan futures through the Asia, London and New York opens. A VP calls only 60%+ setups, a Shot Caller works NQ and ES, the CEO sets each session's focus and Quinn reviews every trade you log.</p>
+      <p>A research tower for futures traders. Analysts hunt setups through the Asia, London and New York opens; only the confident ones reach the top floor.</p>
       <div class="street-stats" id="streetStats"></div>
-      <div class="street-cta"><button class="btn primary big" data-go="lobby">Enter the building</button><button class="btn big ghost" data-go="ph">Straight to the VP</button><button class="btn big ghost" data-go="dir">Directory</button></div>
+      <div class="street-cta"><button class="btn primary big" data-go="lobby">Enter the building</button><button class="btn big ghost" data-go="ph">Today's calls</button></div>
     </div>
   </section>
 
@@ -70,8 +68,8 @@
     </div>
     <section class="desk-side" id="deskSide" hidden></section>
     <div class="floor-bottom">
-      <section class="forming"><h3>Setups forming on this floor</h3><ol id="forming"></ol></section>
-      <section class="chatter"><h3>Floor chatter <span class="live-dot"></span></h3><ol id="chatter"></ol></section>
+      <section class="forming"><h3>Closest to firing</h3><ol id="forming"></ol><button class="more" data-more="forming">Show all</button></section>
+      <section class="chatter"><h3>Floor chatter <span class="live-dot"></span></h3><ol id="chatter"></ol><button class="more" data-more="chatter">Show more</button></section>
     </div>
   </section>
 
@@ -82,8 +80,8 @@
       <div class="seg" id="boardFilter"><button data-bf="all" aria-pressed="true">All setups</button><button data-bf="vp" aria-pressed="false">VP calls</button><button data-bf="quant" aria-pressed="false">Quant</button><button data-bf="ict" aria-pressed="false">ICT / SMC</button><button data-bf="lab" aria-pressed="false">Research lab</button><button data-bf="sc" aria-pressed="false">Shot Caller</button><button data-bf="focus" aria-pressed="false">On focus</button></div>
     </div>
     <div class="board-grid">
-      <section class="wallboard"><ol class="tiles" id="tiles"></ol></section>
-      <aside class="heat"><h3>Desk heat map <small>how close each desk is to firing, live</small></h3><div id="heat"></div></aside>
+      <section class="wallboard"><ol class="tiles" id="tiles"></ol><button class="more" data-more="tiles">Show more</button></section>
+      <details class="heat"><summary><h3>Desk heat map</h3><small>how close each desk is to firing, live</small></summary><div id="heat"></div></details>
     </div>
   </section>
 
@@ -99,10 +97,16 @@
         <div class="vp-screens" id="vpScreens"></div>
       </div>
     </div>
-    <div class="vp-panels">
-      <section class="vp-calls"><h2>Take these trades</h2><p class="sub">The VP only calls a setup when its estimated chance of reaching TP1 before the stop is 60% or more and the expected value is positive. Estimates come from how that desk's setups actually played out before this one fired, plus agreement between desks. They are estimates, not guarantees.</p><ol id="vpCalls"></ol></section>
-      <section class="vp-review"><h3>Reviewed and passed <small>under 60%</small></h3><ol id="vpPassed"></ol>
-      <h3>VP record, last 5 days</h3><div class="vp-record" id="vpRecord"></div></section>
+    <div class="vp-panels one">
+      <section class="vp-calls tabbed" data-tabkey="vp"><div class="vp-head"><h2>Take these trades</h2><div class="vp-record" id="vpRecord"></div></div>
+        <div class="tabs" role="tablist" data-tabkey="vp"><button role="tab" data-tab="now" aria-selected="true">Now</button><button role="tab" data-tab="hist" aria-selected="false">History</button><button role="tab" data-tab="passed" aria-selected="false">Passed</button><button role="tab" data-tab="how" aria-selected="false">How Vivian decides</button></div>
+        <div class="tabp" data-pane="now"><ol id="vpCalls"></ol></div>
+        <div class="tabp" data-pane="hist" hidden><ol id="vpHist"></ol></div>
+        <div class="tabp" data-pane="passed" hidden><ol id="vpPassed"></ol></div>
+        <div class="tabp" data-pane="how" hidden><div class="explain"><p class="lede">Vivian calls a setup only when its estimated chance of reaching TP1 before the stop is 60% or more and its expected value is positive.</p>
+          <ol class="steps"><li>She looks only at setups from that desk that had already finished before this one fired, so there is no peeking.</li><li>She weighs the desk's record on this market against its record everywhere, starting from a cautious 40% baseline.</li><li>She adds a little when other desks agree on the same market within 30 minutes, and subtracts when they disagree. A+ and A grades add a touch; B grades subtract.</li><li>She calls at most one trade per market every 30 minutes.</li></ol>
+          <p class="sub">These are estimates from the last five days, not guarantees. Always confirm on your broker's real-time chart.</p></div></div>
+      </section>
     </div>
   </section>
   <!-- SHOT CALLER (7) -->
@@ -117,9 +121,16 @@
         <div class="vp-screens gauges" id="scScreens"></div>
       </div>
     </div>
-    <div class="vp-panels">
-      <section class="vp-calls"><h2>Shot Caller calls</h2><p class="sub">NQ and ES only, quant and lab desks only. These are estimates, not guarantees.</p><ol id="scCalls"></ol></section>
-      <section class="vp-review"><h3>What the quant desks see on NQ and ES</h3><div id="scDesks"></div><h3>Shot Caller record, last 5 days</h3><div class="vp-record" id="scRecord"></div></section>
+    <div class="vp-panels one">
+      <section class="vp-calls tabbed" data-tabkey="sc"><div class="vp-head"><h2>Shot Caller calls</h2><div class="vp-record" id="scRecord"></div></div>
+        <div class="tabs" role="tablist" data-tabkey="sc"><button role="tab" data-tab="now" aria-selected="true">Now</button><button role="tab" data-tab="hist" aria-selected="false">History</button><button role="tab" data-tab="desks" aria-selected="false">Desk readings</button><button role="tab" data-tab="how" aria-selected="false">How Dominic decides</button></div>
+        <div class="tabp" data-pane="now"><ol id="scCalls"></ol></div>
+        <div class="tabp" data-pane="hist" hidden><ol id="scHist"></ol></div>
+        <div class="tabp" data-pane="desks" hidden><div id="scDesks"></div></div>
+        <div class="tabp" data-pane="how" hidden><div class="explain"><p class="lede">Dominic only trades NQ and ES, and only listens to the quant floor and the research lab.</p>
+          <ol class="steps"><li>A quant or lab setup on NQ or ES must score at least 55% confidence with positive expected value.</li><li>No other quant desk may have fired the other way on that market in the previous hour.</li><li>The desk needs at least five finished setups behind it.</li><li>One call per market every 30 minutes.</li></ol>
+          <p class="sub">His gauges blend every quant desk's live lean on NQ and ES, weighted by how close each is to firing.</p></div></div>
+      </section>
     </div>
   </section>
 
@@ -166,11 +177,11 @@
       <div class="tl-main">
         <div class="tl-stats" id="tlStats"></div>
         <div class="tl-curve" id="tlCurve"></div>
-        <div class="tl-review" id="tlReview"></div>
-        <h3>All trades</h3>
-        <div class="scroll"><table class="tl-table"><thead><tr><th>Time (NY)</th><th>Market</th><th>Side</th><th class="n">Entry</th><th class="n">Exit</th><th class="n">P&amp;L</th><th class="n">R</th><th>Review</th></tr></thead><tbody id="tlTrades"></tbody></table></div>
-        <div class="tl-mistakes" id="tlMistakes"></div>
-        <h3>Lessons</h3><ol class="lessons" id="tlLessons"></ol>
+        <div class="tabbed" data-tabkey="tl"><div class="tabs" role="tablist" data-tabkey="tl"><button role="tab" data-tab="review" aria-selected="true">Review</button><button role="tab" data-tab="trades" aria-selected="false">All trades</button><button role="tab" data-tab="patterns" aria-selected="false">Patterns</button><button role="tab" data-tab="lessons" aria-selected="false">Lessons</button></div>
+        <div class="tabp" data-pane="review"><div class="tl-review" id="tlReview"></div></div>
+        <div class="tabp" data-pane="trades" hidden><div class="scroll"><table class="tl-table"><thead><tr><th>Time (NY)</th><th>Market</th><th>Side</th><th class="n">Entry</th><th class="n">Exit</th><th class="n">P&amp;L</th><th class="n">R</th><th>Review</th></tr></thead><tbody id="tlTrades"></tbody></table></div></div>
+        <div class="tabp" data-pane="patterns" hidden><div class="tl-mistakes" id="tlMistakes"></div></div>
+        <div class="tabp" data-pane="lessons" hidden><ol class="lessons" id="tlLessons"></ol></div></div>
       </div>
     </div>
   </section>
