@@ -10,7 +10,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('qo.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('qo.' + k, JSON.stringify(v)); } catch {} },
 };
-const DEF = { mode: 'live', instruments: INSTRUMENTS.map(i => i.sym), sessions: DEFAULT_SESSIONS, sound: true, notify: true, ntfy: '', minGrade: 'A', muted: [] };
+const DEF = { mode: 'live', instruments: INSTRUMENTS.map(i => i.sym), sessions: DEFAULT_SESSIONS, sound: true, notify: true, ntfy: '', minGrade: 'A', muted: [], alertSyms: ['NQ', 'ES', 'GC', 'SI'] };
 const settings = { ...DEF, ...store.get('settings', {}) };
 const S = {
   floor: location.hash === '#floor-2' ? 'ict' : location.hash === '#floor-1' ? 'quant' : store.get('floor', 'quant'),
@@ -217,7 +217,7 @@ function handleNew() {
     S.seen.add(s.id);
     const b = S.ctxs[s.sym].b, recent = s.t >= b[Math.max(0, b.length - 4)].t;
     if (!recent || S.modeUsed === 'demo' && S.first) continue;
-    if (settings.muted.includes(s.desk)) continue;
+    if (settings.muted.includes(s.desk) || !settings.alertSyms.includes(s.sym)) continue;
     if (s.desk === 'aplus' && (GRADE[s.grade] || 0) < GRADE[settings.minGrade]) continue;
     if (['loss', 'win', 'timeout', 'unfilled'].includes(s.status)) continue;
     fresh.push(s);
@@ -261,6 +261,7 @@ function openSettings() {
   $('#setSess').innerHTML = settings.sessions.map(s => `<div class="sess-row"><b>${esc(s.name)}</b>
     <label>Window start<input type="time" name="${s.id}-start" value="${esc(s.start)}"></label><label>Window end<input type="time" name="${s.id}-end" value="${esc(s.end)}"></label><label>Range open<input type="time" name="${s.id}-open" value="${esc(s.open)}"></label></div>`).join('') +
     '<button class="btn ghost" type="button" id="resetSess">Reset to defaults</button>';
+  $('#setAlertSym').innerHTML = INSTRUMENTS.map(i => `<label><input type="checkbox" name="as" value="${i.sym}" ${settings.alertSyms.includes(i.sym) ? 'checked' : ''}> ${i.sym}</label>`).join('');
   $('#setMute').innerHTML = DESKS.map(d => `<label><input type="checkbox" name="mute" value="${d.id}" ${settings.muted.includes(d.id) ? 'checked' : ''}> ${esc(d.name)}</label>`).join('');
   $('#settings').showModal();
 }
@@ -269,6 +270,7 @@ function saveSettings() {
   settings.mode = f.mode.value; settings.sound = f.sound.checked; settings.notify = f.notify.checked; settings.ntfy = f.ntfy.value.trim().replace(/[^\w-]/g, ''); settings.minGrade = f.minGrade.value;
   settings.instruments = [...f.querySelectorAll('[name=in]:checked')].map(x => x.value);
   settings.muted = [...f.querySelectorAll('[name=mute]:checked')].map(x => x.value);
+  settings.alertSyms = [...f.querySelectorAll('[name=as]:checked')].map(x => x.value);
   settings.sessions = settings.sessions.map(s => ({ ...s, start: f[`${s.id}-start`].value || s.start, end: f[`${s.id}-end`].value || s.end, open: f[`${s.id}-open`].value || s.open }));
   store.set('settings', settings);
   if (settings.notify && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission();

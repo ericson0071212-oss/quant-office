@@ -15,7 +15,7 @@ export async function fetchLive(sym, interval) {
 // Deterministic per timestamp, so reloading shows the same history.
 function rnd(seed) { let h = 2166136261 ^ seed; h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 function gauss(seed) { const u = Math.max(rnd(seed), 1e-9), v = rnd(seed * 7 + 3); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
-const BASE = { NQ: 25800, ES: 6850, YM: 48000, RTY: 2500, GC: 4200, SI: 52, CL: 60, HG: 5.2 };
+const BASE = { NQ: 25800, ES: 7030, YM: 49100, RTY: 2650, GC: 3680, SI: 42.8, CL: 80.9, HG: 5.49 };
 const VOL = { NQ: 0.0011, ES: 0.0008, YM: 0.0007, RTY: 0.0012, GC: 0.0007, SI: 0.0013, CL: 0.0014, HG: 0.001 };
 const GROUP = { NQ: 1, ES: 1, YM: 1, RTY: 1, GC: 2, SI: 2, CL: 3, HG: 4 };
 function sessionBoost(t) {
