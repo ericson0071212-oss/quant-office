@@ -152,7 +152,19 @@ function focusSym(id) {
 function build3d(floor) {
   $('#floor3d').innerHTML = floor3dSVG(DESKS.filter(d => d.floor === floor), floor, personSVG);
 }
+// Phone roster: the same desks as the 3D room, as large tappable rows.
+function renderRoster() {
+  const el = $('#roster'); if (!el) return;
+  const now = Date.now();
+  el.innerHTML = DESKS.filter(d => d.floor === S.scene).map(d => {
+    const st = S.desk[d.id] || {}, sym = focusSym(d.id), pr = (sym && S.prox[d.id]?.[sym]) || { p: 0, note: '' };
+    const alert = st.alertUntil > now, off = !deskActive(d, settings);
+    const right = alert && st.sig ? `<span class="dir ${st.sig.dir}">${st.sig.dir}</span> ${esc(st.sig.sym)}` : sym ? `${esc(sym)} <b>${Math.round(pr.p * 100)}%</b>` : '';
+    return `<li><button class="ro${alert ? ' alert' : ''}${off ? ' off' : ''}" data-desk3="${d.id}"><span class="ro-who"><b>${esc(d.analyst)}</b><small>${esc(d.name)}</small></span><span class="ro-r"><span class="ro-sym">${right}</span><span class="meter sm"><i style="width:${Math.round(pr.p * 100)}%"></i></span></span><span class="ro-go" aria-hidden="true">›</span></button></li>`;
+  }).join('');
+}
 function update3d() {
+  renderRoster();
   const now = Date.now();
   for (const g of $$('#floor3d .d3')) {
     const id = g.dataset.desk3, st = S.desk[id], sym = focusSym(id), pr = (sym && S.prox[id]?.[sym]) || { p: 0, note: '' };
@@ -512,6 +524,7 @@ function feedPill() {
 function badges() {
   const d = today(), td = S.sigs.filter(s => ny(s.t).date === d);
   $('#vpCount').textContent = td.filter(s => s.vp).length + S.extraCalls.length;
+  { const tb = $('#tbVp'); if (tb) tb.textContent = $('#vpCount').textContent === '0' ? '' : $('#vpCount').textContent; }
   const set = (go, n) => { const b = $(`.elev-panel [data-go=${go}]`); if (!b) return; b.querySelector('.bd')?.remove(); if (n) b.insertAdjacentHTML('beforeend', `<span class="bd">${n}</span>`); };
   const fresh = [...S.fresh].map(id => S.sigs.find(s => s.id === id)).filter(Boolean);
   set('ph', fresh.filter(s => s.vp).length); set('board', fresh.length);
@@ -737,4 +750,38 @@ setInterval(scanStep, 1600);
 setInterval(() => { if (!S.loading) { if (S.scene === 'street') renderStreet(); if (S.scene === 'ph') renderVP(); badges(); } }, 15e3);
 requestAnimationFrame(frame);
 refresh();
+
+// ---------- iPhone: bottom tab bar, sheets, swipe between desks ----------
+const SHEET_FLOORS = [['ph', 'PH', 'VP office', 'Calls at 60%+'], ['shot', '7', 'Shot Caller', 'NQ and ES, quant only'], ['ceo', '6', 'CEO office', 'Focus, plans, debriefs'], ['log', '5', 'Trade log', 'Log and review trades'], ['lab', '4', 'Research lab', 'Published math models'], ['board', '3', 'Trade board', 'Every setup'], ['ict', '2', 'ICT / SMC floor', 'Sweeps, FVG, Silver Bullet'], ['quant', '1', 'Quant floor', 'Trend, reversion, ORB, pairs'], ['lobby', 'G', 'Lobby', 'Building directory'], ['dir', 'B1', 'Directory', 'Search and filter'], ['garage', 'P', 'Garage', 'Your milestones']];
+function openSheet(kind) {
+  let html = '';
+  if (kind === 'floors') html = `<h3>Take the elevator</h3><ul class="sheet-list">${SHEET_FLOORS.map(([id, n, name, sub]) => `<li><button data-go="${id}" class="${S.scene === id ? 'on' : ''}"><span class="n">${n}</span><span><b>${name}</b><small>${sub}</small></span></button></li>`).join('')}</ul>`;
+  else html = `<h3>More</h3><ul class="sheet-list">
+    <li><button data-act="search"><span class="n">⌕</span><span><b>Search</b><small>Jump to any desk, market or floor</small></span></button></li>
+    <li><button data-act="bell"><span class="n">♪</span><span><b>${S.alertsOn ? 'Turn alerts off' : 'Turn alerts on'}</b><small>Sound and phone notifications for VP calls</small></span></button></li>
+    <li><button data-act="settings"><span class="n">⚙</span><span><b>Settings</b><small>Markets, sessions, notifications</small></span></button></li>
+    <li><button data-go="street"><span class="n">⌂</span><span><b>Street view</b><small>See the whole tower</small></span></button></li></ul>
+    <p class="sheet-note">Tip: in Safari tap Share, then Add to Home Screen, to open the office like an app.</p>`;
+  $('#sheetBody').innerHTML = html; $('#sheet').hidden = false; document.body.classList.add('sheet-open');
+}
+function closeSheet() { $('#sheet').hidden = true; document.body.classList.remove('sheet-open'); }
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-sheet]'); if (t) { e.stopPropagation(); openSheet(t.dataset.sheet); return; }
+  if (!e.target.closest('#sheet')) return;
+  if (e.target.closest('[data-sheet-close]')) { closeSheet(); return; }
+  const a = e.target.closest('[data-act]');
+  if (a) { closeSheet(); if (a.dataset.act === 'search') cmdOpen(); else if (a.dataset.act === 'bell') $('#bellBtn').click(); else openSettings(); e.stopPropagation(); return; }
+  if (e.target.closest('[data-go]')) setTimeout(closeSheet, 0);
+}, true);
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#sheet').hidden) closeSheet(); });
+{
+  let sx = 0, sy = 0, st = 0;
+  const fl = $('#floor');
+  fl?.addEventListener('touchstart', e => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; st = Date.now(); }, { passive: true });
+  fl?.addEventListener('touchend', e => {
+    if (S.floorView !== 'desk' || e.target.closest('.scroll,.tabs,table')) return;
+    const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if (Date.now() - st < 600 && Math.abs(dx) > 70 && Math.abs(dy) < 45) stepDesk(dx < 0 ? 1 : -1);
+  }, { passive: true });
+}
 }

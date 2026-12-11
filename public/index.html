@@ -2,7 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Quant Office">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
 <title>Quant Office · futures trading tower</title>
 <meta name="description" content="A living trading tower. Analysts on a quant floor and an ICT/SMC floor scan NQ, ES, YM, RTY, gold, silver, crude and copper futures through the Asia, London and New York opens. A VP calls only the setups scoring 60% confidence or more.">
 <meta name="theme-color" content="#0a1020">
@@ -60,6 +67,7 @@
     <div class="solo-bar" id="soloBar" hidden><button class="btn" data-solo="back">← Back to the floor</button><span id="soloName"></span><span class="solo-nav"><button class="btn ghost" data-solo="prev" aria-label="Previous desk">‹</button><button class="btn ghost" data-solo="next" aria-label="Next desk">›</button></span></div>
     <div class="office">
       <div class="floor3d" id="floor3d"></div>
+      <ol class="roster" id="roster" aria-label="Desks on this floor"></ol>
       <div class="ceiling"><i></i><i></i><i></i><i></i></div>
       <div class="wall" id="wall"></div>
       <div class="wall-clock"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18"/><line id="hh" x1="20" y1="20" x2="20" y2="10"/><line id="mh" x1="20" y1="20" x2="20" y2="6"/></svg></div>
@@ -204,6 +212,14 @@
 
 <!-- elevator -->
 <div class="elevator" id="elevator" aria-hidden="true"><div class="door l"></div><div class="door r"></div><div class="elev-ind"><span id="elevArrow">▲</span><b id="elevNum">G</b></div></div>
+<nav class="tabbar" id="tabbar" aria-label="Main">
+  <button data-go="lobby" data-tb="lobby"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11"/><path d="M10 20v-6h4v6"/></svg><span>Lobby</span></button>
+  <button data-sheet="floors" data-tb="floors"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/></svg><span>Floors</span></button>
+  <button data-go="ph" data-tb="ph"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg><span>VP calls</span><b class="tb-badge" id="tbVp"></b></button>
+  <button data-go="log" data-tb="log"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l3 3v15H6z"/><path d="M9 10h6M9 14h6M9 18h4"/></svg><span>Trade log</span></button>
+  <button data-sheet="more" data-tb="more"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><span>More</span></button>
+</nav>
+<div class="sheet" id="sheet" hidden><div class="scrim" data-sheet-close></div><div class="sheet-body" role="dialog" aria-modal="true"><i class="grab" data-sheet-close></i><div id="sheetBody"></div></div></div>
 <nav class="elev-panel" id="elevPanel" aria-label="Elevator">
   <button data-go="ph" title="VP office">PH</button><button data-go="shot" title="Shot Caller">7</button><button data-go="ceo" title="CEO office">6</button><button data-go="log" title="Trade log">5</button><button data-go="lab" title="Research lab">4</button><button data-go="board" title="Trade board">3</button><button data-go="ict" title="ICT / SMC floor">2</button><button data-go="quant" title="Quant floor">1</button><button data-go="lobby" title="Lobby">G</button><button data-go="dir" title="Directory">B1</button><button data-go="garage" title="Garage">P</button><button data-go="street" title="Exit to the street">⏏</button>
 </nav>
