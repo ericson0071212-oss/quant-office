@@ -5,7 +5,7 @@ import { computeProx } from './prox.js';
 import { drawChart } from './chart.js';
 import { drawMonitor } from './monitors.js';
 import { personSVG, topPerson } from './people.js';
-import { buildingSVG, lobbySVG, windowStrip, skyAt, planSVG } from './scenes.js';
+import { buildingSVG, lobbySVG, windowStrip, skyAt, planSVG, floor3dSVG, SCREENS } from './scenes.js';
 import * as F from './floors.js';
 import { shotCalls } from './engine.js';
 import { prep } from './ict.js';
@@ -29,7 +29,7 @@ const S = {
   scene: SCENES.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'street',
   alertsOn: store.get('alertsOn', false), seen: new Set(store.get('seen', [])), fresh: new Set(), first: true,
   ctxs: {}, sigs: [], stats: {}, prox: {}, modeUsed: settings.mode, delay: null, updated: null, loading: true,
-  desk: {}, chatter: [], view: null, boardFilter: 'all', extraCalls: [], focus: store.get('focus', null), floorView: store.get('floorView', 'office'),
+  desk: {}, chatter: [], view: null, boardFilter: 'all', extraCalls: [], focus: store.get('focus', null), floorView: store.get('floorView', '3d') === 'plan' ? 'plan' : '3d', solo: null,
 };
 for (const d of DESKS) S.desk[d.id] = { k: DESKS.indexOf(d) * 3, phase: Math.random(), alertUntil: 0, vp: false, sig: null };
 const fmtP = (sym, v) => v == null || !isFinite(v) ? '—' : Number(v).toLocaleString('en-US', { minimumFractionDigits: INSTR[sym].dp, maximumFractionDigits: INSTR[sym].dp });
@@ -131,7 +131,8 @@ function buildFloor(floor) {
   S.chatter = [];
   $('#chatter').innerHTML = '';
   buildPlan(floor);
-  setFloorView(S.floorView);
+  build3d(floor);
+  setFloorView(S.floorView === 'desk' ? '3d' : S.floorView);
   updateFloor(true);
 }
 const PAIR_A = ['NQ', 'ES', 'GC', 'RTY'], SMT_OK = ['NQ', 'ES', 'YM', 'RTY', 'GC', 'SI'];
@@ -142,13 +143,59 @@ function focusSym(id) {
   return syms.length ? syms[S.desk[id].k % syms.length] : null;
 }
 // ---------- overhead floor plan ----------
+function build3d(floor) {
+  $('#floor3d').innerHTML = floor3dSVG(DESKS.filter(d => d.floor === floor), floor, personSVG);
+}
+function update3d() {
+  const now = Date.now();
+  for (const g of $$('#floor3d .d3')) {
+    const id = g.dataset.desk3, st = S.desk[id], sym = focusSym(id), pr = (sym && S.prox[id]?.[sym]) || { p: 0, note: '' };
+    const alert = st.alertUntil > now;
+    g.classList.toggle('alert', alert); g.classList.toggle('vp', alert && st.vp); g.classList.toggle('focus', !alert && pr.p >= 0.8); g.classList.toggle('off', !deskActive(deskById[id], settings));
+    g.querySelector('.d3-sym').textContent = alert && st.sig ? `${st.sig.sym} ${st.sig.dir.toUpperCase()}` : sym ? `${sym} ${Math.round(pr.p * 100)}%` : '';
+    g.querySelector('.d3-meter').setAttribute('width', (Math.max(0.01, pr.p) * 160).toFixed(0));
+    g.querySelector('title').textContent = `${deskById[id].analyst}: ${sym || ''} ${pr.note || ''}. Click to open the desk.`;
+    const m = SCREENS[id], b = sym && S.ctxs[sym]?.b;
+    if (m && b) {
+      const xs = b.slice(-40).map(x => x.c), lo = Math.min(...xs), hi = Math.max(...xs);
+      const pts = xs.map((c, i) => { const u = 0.06 + 0.88 * i / (xs.length - 1), v = 0.12 + 0.76 * (c - lo) / ((hi - lo) || 1); return `${(m.o[0] + (m.u[0] - m.o[0]) * u + (m.v[0] - m.o[0]) * v).toFixed(1)},${(m.o[1] + (m.u[1] - m.o[1]) * u + (m.v[1] - m.o[1]) * v).toFixed(1)}`; }).join(' ');
+      const sp = g.querySelector('.spark'); sp.setAttribute('points', pts); sp.classList.toggle('dn', xs.at(-1) < xs[0]);
+    }
+    const syms = deskSyms(id);
+    g.querySelectorAll('.wl').forEach(l => { const s2 = syms[+l.dataset.r]; const p = s2 ? S.prox[id]?.[s2]?.p || 0 : 0; l.style.strokeDasharray = `${Math.max(0.03, p).toFixed(2)} 1`; l.classList.toggle('hi', p >= 0.7); l.classList.toggle('on', s2 === sym); });
+  }
+}
+function enterDesk(id) {
+  const g = $(`#floor3d [data-desk3="${id}"]`), svg = $('#floor3d svg');
+  const go2 = () => { S.solo = id; setFloorView('desk'); updateFloor(true); scrollTo({ top: 0 }); };
+  if (S.floorView === '3d' && g && svg && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const r = g.getBoundingClientRect(), R0 = svg.getBoundingClientRect();
+    svg.style.transformOrigin = `${((r.left + r.width / 2 - R0.left) / R0.width * 100).toFixed(1)}% ${((r.top + r.height / 2 - R0.top) / R0.height * 100).toFixed(1)}%`;
+    svg.classList.add('zoom'); setTimeout(() => { svg.classList.remove('zoom'); go2(); }, 480);
+  } else go2();
+}
+function leaveDesk() {
+  S.solo = null; setFloorView(store.get('floorView', '3d') === 'plan' ? 'plan' : '3d');
+  const svg = $('#floor3d svg'); svg?.classList.add('zoomout'); setTimeout(() => svg?.classList.remove('zoomout'), 500); updateFloor(false);
+}
+function stepDesk(k) { const ds = DESKS.filter(d => d.floor === S.scene), i = ds.findIndex(d => d.id === S.solo); S.solo = ds[(i + k + ds.length) % ds.length].id; setFloorView('desk'); updateFloor(true); }
+
 function buildPlan(floor) {
   const ds = DESKS.filter(d => d.floor === floor);
   $('#plan').innerHTML = planSVG(ds.map(d => ({ id: d.id, name: d.name, analyst: d.analyst, hue: d.hue, person: topPerson(d.analyst, 0, 0) })), floor);
 }
 function setFloorView(v) {
-  S.floorView = v; store.set('floorView', v);
-  $('#desks').hidden = v === 'plan'; $('#plan').hidden = v !== 'plan';
+  if (v !== 'desk') { S.solo = null; store.set('floorView', v); }
+  S.floorView = v;
+  $('#desks').hidden = v !== 'desk'; $('#plan').hidden = v !== 'plan'; $('#floor3d').hidden = v !== '3d';
+  $('#soloBar').hidden = v !== 'desk'; $('#deskSide').hidden = v !== 'desk';
+  $('#floor').classList.toggle('mode-desk', v === 'desk'); $('#floor').classList.toggle('mode-3d', v === '3d');
+  $$('#desks .ws').forEach(w => w.classList.toggle('sel', w.dataset.desk === S.solo));
+  if (v === 'desk' && S.solo) {
+    const d = deskById[S.solo];
+    $('#soloName').innerHTML = `<b>${esc(d.analyst)}</b> · ${esc(d.name)}`;
+    $('#deskSide').innerHTML = deskView(d).replace('id="dTitle"', '');
+  }
   $$('#viewSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === v));
 }
 function updatePlan() {
@@ -190,6 +237,7 @@ function updateDesk(el, id, scan) {
 function updateFloor(scan) {
   if (!isDeskFloor(S.scene)) return;
   if (S.floorView === 'plan') updatePlan();
+  if (S.floorView === '3d') update3d();
   for (const el of $$('#desks .ws')) updateDesk(el, el.dataset.desk, scan);
   // neighbours turn to look at a desk that just fired
   const els = $$('#desks .ws'), hot = els.findIndex(e => e.classList.contains('alert'));
@@ -497,9 +545,9 @@ let lastT = performance.now(), lastDraw = 0;
 function frame(t) {
   const dt = Math.min(100, t - lastT); lastT = t;
   moveTickers(dt);
-  if (isDeskFloor(S.scene) && S.floorView === 'office' && t - lastDraw > 40 && !document.hidden) {
+  if (isDeskFloor(S.scene) && S.floorView === 'desk' && t - lastDraw > 40 && !document.hidden) {
     lastDraw = t;
-    for (const el of $$('#desks .ws')) {
+    for (const el of $$('#desks .ws.sel')) {
       const id = el.dataset.desk, st = S.desk[id], sym = focusSym(id);
       st.phase = (st.phase + dt / 2600) % 1;
       drawMonitor(el.querySelector('canvas'), S.ctxs[sym], id, st.phase, deskLevels(id, sym), st.alertUntil > Date.now());
@@ -536,6 +584,8 @@ async function unlockAudio() { try { actx = actx || new (window.AudioContext || 
 // ---------- events ----------
 document.addEventListener('click', e => {
   const vb = e.target.closest('[data-view]'); if (vb) { setFloorView(vb.dataset.view); updateFloor(false); return; }
+  const d3 = e.target.closest('[data-desk3]'); if (d3) { unlockAudio(); enterDesk(d3.dataset.desk3); return; }
+  const so = e.target.closest('[data-solo]'); if (so) { if (so.dataset.solo === 'back') leaveDesk(); else stepDesk(so.dataset.solo === 'next' ? 1 : -1); return; }
   const t = e.target.closest('[data-go],[data-desk],[data-sig],[data-close],[data-copy],[data-open-desk],[data-bf],#toast');
   if (!t) return;
   unlockAudio();
@@ -551,6 +601,8 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && S.view) closeView();
   if (e.key === 'Enter' && e.target.matches('[data-sig],[data-desk],.fband')) e.target.click();
+  if (e.key === 'Enter' && e.target.matches('[data-desk3]')) enterDesk(e.target.dataset.desk3);
+  if (e.key === 'Escape' && !S.view && S.floorView === 'desk') leaveDesk();
 });
 $('#bellBtn').addEventListener('click', async () => {
   S.alertsOn = !S.alertsOn; store.set('alertsOn', S.alertsOn);
@@ -615,8 +667,8 @@ function cmdBuild(q) {
   add('Actions', '◷', 'Debrief the last session', 'Walk through it with Harper', () => { go('ceo'); setTimeout(() => $('#ceo [data-ceo=debrief]')?.click(), 900); }, 'review');
   add('Actions', '♪', S.alertsOn ? 'Turn alerts off' : 'Turn alerts on', 'Sound, desktop and phone notifications', () => $('#bellBtn').click(), 'notify');
   add('Actions', '⚙', 'Settings', 'Markets, sessions, notifications, data feed', openSettings, 'preferences');
-  add('Actions', '⇅', S.floorView === 'plan' ? 'Office view' : 'Overhead view', 'Switch how desk floors are drawn', () => { setFloorView(S.floorView === 'plan' ? 'office' : 'plan'); updateFloor(false); }, 'plan');
-  for (const d of DESKS) add('Desks', LABEL[d.floor], `${d.analyst} · ${d.name}`, FLOORS.find(f => f.id === d.floor).name, () => { go(d.floor); openView({ type: 'desk', id: d.id }); }, d.rule);
+  add('Actions', '⇅', S.floorView === 'plan' ? '3D floor view' : 'Overhead view', 'Switch how desk floors are drawn', () => { setFloorView(S.floorView === 'plan' ? '3d' : 'plan'); updateFloor(false); }, 'plan 3d');
+  for (const d of DESKS) add('Desks', LABEL[d.floor], `${d.analyst} · ${d.name}`, FLOORS.find(f => f.id === d.floor).name, () => { if (S.scene === d.floor) enterDesk(d.id); else { go(d.floor); setTimeout(() => enterDesk(d.id), 1800); } }, d.rule);
   const sigs = toks.length ? S.sigs : S.sigs.filter(s => s.vp || s.sc);
   for (const s of sigs.slice(0, 400)) add('Setups', s.vp ? '★' : s.sc ? '◆' : '·', `${s.sym} ${s.dir} · ${deskById[s.desk].name}`, `${when(s.t)} · ${pct(s.conf)} · ${status(s)}`, () => openView({ type: 'sig', id: s.id }), `${s.vp ? 'vp call' : ''} ${s.sc ? 'shot caller' : ''}`);
   const perGrp = {}; return out.filter(x => (perGrp[x.grp] = (perGrp[x.grp] || 0) + 1) <= (toks.length ? 12 : 6));

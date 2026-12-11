@@ -57,15 +57,18 @@
   <section class="scene floor" id="floor" aria-label="Office floor">
     <div class="floor-top">
       <div class="floor-title"><span class="floor-num" id="floorNum">1</span><div><h2 id="floorName">Quant floor</h2><p id="floorBlurb"></p></div></div>
-      <div class="floor-tools"><div class="seg" id="viewSeg"><button data-view="office" aria-pressed="true">Office</button><button data-view="plan" aria-pressed="false">Overhead</button></div><div class="led" id="floorLed"></div></div>
+      <div class="floor-tools"><div class="seg" id="viewSeg"><button data-view="3d" aria-pressed="true">3D floor</button><button data-view="plan" aria-pressed="false">Overhead</button></div><div class="led" id="floorLed"></div></div>
     </div>
+    <div class="solo-bar" id="soloBar" hidden><button class="btn" data-solo="back">← Back to the floor</button><span id="soloName"></span><span class="solo-nav"><button class="btn ghost" data-solo="prev" aria-label="Previous desk">‹</button><button class="btn ghost" data-solo="next" aria-label="Next desk">›</button></span></div>
     <div class="office">
+      <div class="floor3d" id="floor3d"></div>
       <div class="ceiling"><i></i><i></i><i></i><i></i></div>
       <div class="wall" id="wall"></div>
       <div class="wall-clock"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18"/><line id="hh" x1="20" y1="20" x2="20" y2="10"/><line id="mh" x1="20" y1="20" x2="20" y2="6"/></svg></div>
       <div class="desks" id="desks"></div>
       <div class="plan" id="plan" hidden></div>
     </div>
+    <section class="desk-side" id="deskSide" hidden></section>
     <div class="floor-bottom">
       <section class="forming"><h3>Setups forming on this floor</h3><ol id="forming"></ol></section>
       <section class="chatter"><h3>Floor chatter <span class="live-dot"></span></h3><ol id="chatter"></ol></section>

@@ -592,3 +592,51 @@ input:focus,select:focus,textarea:focus{border-color:rgba(216,189,132,.6);outlin
 .bubble.fire,.vp-bubble.fire{background:linear-gradient(180deg,#221a0c,#15100a);color:#f6e3b4;border:1px solid var(--gold);box-shadow:0 0 30px rgba(216,189,132,.3)}
 .bubble.fire::after{border-top-color:#221a0c}
 .ceo-room .vp-decor .shelf{bottom:34%}.ceo-room .vp-decor .plant,.ceo-room .vp-decor .lamp-f{bottom:34%}
+/* ================= 3D desk floors ================= */
+.floor3d{padding:6px 8px 10px;background:radial-gradient(900px 500px at 50% 60%,#141c2b,#090d16)}.floor3d[hidden]{display:none}
+.floor3d-svg{width:100%;height:auto;display:block;transition:transform .48s cubic-bezier(.6,0,.4,1),opacity .48s}
+.floor3d-svg.zoom{transform:scale(2.6);opacity:0}
+.floor3d-svg.zoomout{animation:zoomOut .5s cubic-bezier(.2,.7,.2,1)}
+@keyframes zoomOut{from{transform:scale(1.6);opacity:0}}
+#floor.mode-3d .wall,#floor.mode-3d .wall-clock,#floor.mode-3d .ceiling,#floor:not(.mode-desk) .wall-clock{display:none}
+#floor:not(.mode-desk) .wall{display:none}
+.d3{cursor:pointer;outline:none}
+.d3-lift{transition:transform .25s cubic-bezier(.2,.7,.2,1)}
+.d3:hover .d3-lift,.d3:focus-visible .d3-lift{transform:translateY(-7px)}
+.d3-hit{fill:transparent}
+.d3-rug{fill:hsla(var(--h),45%,50%,.07);stroke:hsla(var(--h),60%,65%,.22);stroke-width:1.5}
+.d3:hover .d3-rug,.d3:focus-visible .d3-rug{fill:rgba(216,189,132,.1);stroke:#d8bd84;stroke-width:2}
+.d3-glow{fill:transparent}
+.d3.focus .d3-glow{fill:rgba(217,164,65,.18);animation:pulseDot 1.4s ease-in-out infinite}
+.d3.alert .d3-glow{fill:rgba(224,96,90,.32);animation:pulseDot .7s ease-in-out infinite}
+.d3.vp .d3-glow{fill:rgba(216,189,132,.4)}
+.d3-scr{fill:#0c1a2e;stroke:#20324d;stroke-width:1}
+.d3.alert .d3-scr{fill:#2a0f14}.d3.off .d3-scr{fill:#0b1220}
+.spark{fill:none;stroke:#5fd3a5;stroke-width:1.6;stroke-linejoin:round;filter:drop-shadow(0 0 3px rgba(95,211,165,.6))}.spark.dn{stroke:#ef7f78;filter:drop-shadow(0 0 3px rgba(239,127,120,.6))}
+.wl{stroke:#4f7fd0;stroke-width:2.2;stroke-linecap:round;transition:stroke-dasharray .8s}.wl.hi{stroke:#d9a441}.wl.on{stroke:#e9e2d2}
+.d3-tag rect:first-child{fill:rgba(9,14,25,.94);stroke:rgba(216,189,132,.45)}
+.d3:hover .d3-tag rect:first-child{stroke:#e6cd94;fill:#111a2b}
+.d3-dot{fill:#3dbd8d}.d3.off .d3-dot{fill:#d9a441}.d3.alert .d3-dot{fill:#e0605a;animation:blink .5s steps(2) infinite}.d3.vp .d3-dot{fill:#e6cd94}
+.d3-name{font:600 17px "Cormorant Garamond",serif;fill:#f1ece1;font-variant-numeric:lining-nums}.d3-desk{font:500 10.5px Inter;fill:#a2aab7;letter-spacing:.3px}
+.d3-sym{font:600 11px "JetBrains Mono";fill:#e6cd94}
+.d3-meter{fill:hsl(var(--h) 60% 62%);transition:width .8s}
+.p3{overflow:visible}
+.p3 .armL{animation:type .28s ease-in-out infinite alternate}.p3 .armR{animation:type .28s ease-in-out infinite alternate-reverse}
+.p3 .head{animation:look 9s ease-in-out infinite;transform-box:fill-box;transform-origin:50% 100%}
+.d3.alert .p3 .torso{animation:jump .5s ease-in-out infinite alternate}
+.steam3{animation:steam 3s ease-in-out infinite}
+/* desk close-up */
+.solo-bar{display:flex;align-items:center;gap:12px;padding:0 max(2vw,14px) 10px;flex-wrap:wrap}.solo-bar[hidden]{display:none}
+.solo-bar #soloName{font:600 22px "Cormorant Garamond",serif}.solo-bar #soloName b{font-weight:700}
+.solo-nav{margin-left:auto;display:flex;gap:6px}.solo-nav .btn{width:44px;justify-content:center;font-size:20px}
+body:is([data-scene=quant],[data-scene=ict],[data-scene=lab]) #floor.mode-desk{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);column-gap:14px;align-items:start}
+#floor.mode-desk>.floor-top,#floor.mode-desk>.solo-bar,#floor.mode-desk>.floor-bottom{grid-column:1/-1}
+#floor.mode-desk .office{margin-right:0}
+#floor.mode-desk .desks{grid-template-columns:minmax(0,1fr);margin-top:-40px}
+#floor.mode-desk .ws:not(.sel){display:none}
+#floor.mode-desk .ws.sel{max-width:620px;width:100%;margin:0 auto;animation:rise .45s ease}
+.desk-side{margin-right:max(2vw,14px);background:linear-gradient(180deg,#0f1828,#0b121e);border:1px solid var(--line);border-top:2px solid var(--gold);border-radius:10px;padding:16px 18px;max-height:calc(100vh - 150px);overflow:auto;animation:rise .45s ease}
+.desk-side[hidden]{display:none}
+.desk-side h2{font:600 28px "Cormorant Garamond",serif;margin:0 0 4px}
+@media (max-width:1000px){body:is([data-scene=quant],[data-scene=ict],[data-scene=lab]) #floor.mode-desk{display:block}.desk-side{margin:12px max(2vw,14px);max-height:none}}
+@media (max-width:700px){.floor3d{overflow-x:auto;-webkit-overflow-scrolling:touch}.floor3d-svg{min-width:720px}}

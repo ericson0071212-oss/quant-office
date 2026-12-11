@@ -227,7 +227,7 @@ export function planSVG(desks, floor) {
   const plant = (x, y, r = 22) => `<g><circle cx="${x}" cy="${y}" r="${r + 4}" fill="#3b2e25"/><circle cx="${x}" cy="${y}" r="${r}" fill="#2f6b45"/><circle cx="${x - r / 3}" cy="${y - r / 3}" r="${r / 2}" fill="#3d8a58"/><circle cx="${x + r / 3}" cy="${y + r / 4}" r="${r / 2.4}" fill="#357a4e"/></g>`;
   const desk = (d, k) => {
     const c = k % cols, r = Math.floor(k / cols), x = ox + c * (cw + 30), y = oy + r * (ch + 60);
-    return `<g class="pdesk" data-desk="${d.id}" tabindex="0" role="button" aria-label="${d.analyst}, ${d.name} desk" style="--h:${d.hue}">
+    return `<g class="pdesk" data-desk3="${d.id}" tabindex="0" role="button" aria-label="${d.analyst}, ${d.name} desk" style="--h:${d.hue}">
       <rect class="pzone" x="${x}" y="${y}" width="${cw}" height="${ch}" rx="18"/>
       <g transform="translate(40 8)">
       <rect x="${x + 70}" y="${y + 40}" width="200" height="86" rx="10" fill="#6b4f36" stroke="#3a2a1c" stroke-width="3"/>
@@ -252,4 +252,98 @@ export function planSVG(desks, floor) {
     <g opacity=".85"><rect x="${W / 2 - 60}" y="${oy + ch + 14}" width="120" height="32" rx="16" fill="#3a3f47"/>${[-40, 0, 40].map(dx => `<circle cx="${W / 2 + dx}" cy="${oy + ch + 8}" r="6" fill="#14171b"/><circle cx="${W / 2 + dx}" cy="${oy + ch + 52}" r="6" fill="#14171b"/>`).join('')}</g>
     <g><rect x="${W - 130}" y="${oy + ch + 10}" width="90" height="40" rx="6" fill="#2a2f37"/><text x="${W - 85}" y="${oy + ch + 35}" text-anchor="middle" class="psub">coffee</text></g>
   </svg>`;
+}
+
+// ---------- 3D (isometric) desk floor ----------
+// Grid units: gx runs down-right, gy runs down-left, gz is height. The camera looks from the front,
+// so analysts sit with their backs to you, facing their screens.
+const U = 54, OX = 9.6 * 0.866 * U + 40, OY = 3.4 * U + 20;
+export const iso = (gx, gy, gz = 0) => [OX + (gx - gy) * 0.866 * U, OY + (gx + gy) * 0.5 * U - gz * U];
+const P = pts => pts.map(p => iso(...p).map(v => v.toFixed(1)).join(',')).join(' ');
+export const SCREENS = {}; // desk id -> affine map for its main screen
+const FLOOR3D = { quant: ['#24324a', '#1c283c'], ict: ['#33263a', '#281d2e'], lab: ['#1f3533', '#182a28'] };
+export function floor3dSVG(desks, floor, personSVG) {
+  seed = floor.length * 71;
+  const W = 13, D = 9.6, H = 3.1, [c1, c2] = FLOOR3D[floor] || FLOOR3D.quant;
+  const sky = skyAt();
+  let s = '';
+  // back walls with windows
+  const winL = [], winR = [];
+  for (let k = 0; k < 6; k++) { const a = 0.4 + k * 2.1; winR.push(`<polygon points="${P([[a, 0, 0.9], [a + 1.8, 0, 0.9], [a + 1.8, 0, 2.8], [a, 0, 2.8]])}" fill="url(#iwin)"/>`); }
+  for (let k = 0; k < 4; k++) { const a = 0.5 + k * 2.2; winL.push(`<polygon points="${P([[0, a, 0.9], [0, a + 1.9, 0.9], [0, a + 1.9, 2.8], [0, a, 2.8]])}" fill="url(#iwin2)"/>`); }
+  let city = '';
+  for (let k = 0; k < 26; k++) { const a = 0.4 + rnd() * 12.4, h = 0.2 + rnd() * 1.2; city += `<polygon points="${P([[a, 0, 0.9], [a + 0.5, 0, 0.9], [a + 0.5, 0, 0.9 + h], [a, 0, 0.9 + h]])}" fill="#0b1222" opacity=".9"/>`; }
+  for (let k = 0; k < 40; k++) { const a = 0.4 + rnd() * 12.4, z = 1 + rnd() * 1.6; const [x, y] = iso(a, 0, z); city += `<rect class="${rnd() > 0.8 ? 'flick' : ''}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="2" height="3" fill="#ffd98a" opacity=".8"/>`; }
+  s += `<polygon points="${P([[0, 0, 0], [W, 0, 0], [W, 0, H], [0, 0, H]])}" fill="#1a1f27"/>${winR.join('')}
+    <g clip-path="url(#winclip)">${city}</g>
+    ${Array.from({ length: 7 }, (_, k) => `<polygon points="${P([[0.3 + k * 2.1, 0, 0], [0.4 + k * 2.1, 0, 0], [0.4 + k * 2.1, 0, H], [0.3 + k * 2.1, 0, H]])}" fill="#2c3340"/>`).join('')}
+    <polygon points="${P([[0, 0, 0], [0, D, 0], [0, D, H], [0, 0, H]])}" fill="#141920"/>${winL.join('')}
+    <polygon points="${P([[0, 0, 0.75], [W, 0, 0.75], [W, 0, 0.9], [0, 0, 0.9]])}" fill="#4a3826"/>
+    <polygon points="${P([[0, 0, 0.75], [0, D, 0.75], [0, D, 0.9], [0, 0, 0.9]])}" fill="#3a2b1d"/>
+    <polygon points="${P([[0, 0, H - 0.08], [W, 0, H - 0.08], [W, 0, H], [0, 0, H]])}" fill="url(#brassH)"/>`;
+  // floor: carpet with an aisle
+  s += `<polygon points="${P([[0, 0, 0], [W, 0, 0], [W, D, 0], [0, D, 0]])}" fill="${c1}"/>`;
+  for (let k = 1; k < 13; k++) s += `<polyline points="${P([[k, 0, 0], [k, D, 0]])}" stroke="#fff" stroke-opacity=".025" fill="none"/>`;
+  for (let k = 1; k < 9; k++) s += `<polyline points="${P([[0, k, 0], [W, k, 0]])}" stroke="#fff" stroke-opacity=".025" fill="none"/>`;
+  s += `<polygon points="${P([[0, 4.4, 0], [W, 4.4, 0], [W, 5.2, 0], [0, 5.2, 0]])}" fill="${c2}"/>`;
+  s += `<polygon points="${P([[0, 4.25, 0], [W, 4.25, 0], [W, 4.3, 0], [0, 4.3, 0]])}" fill="#c9a96a" opacity=".35"/><polygon points="${P([[0, 5.0, 0], [W, 5.0, 0], [W, 5.05, 0], [0, 5.05, 0]])}" fill="#c9a96a" opacity=".35"/>`;
+  // ceiling light pools
+  for (const [a, b] of [[2.6, 2.4], [6.6, 2.4], [10.6, 2.4], [2.6, 6.6], [6.6, 6.6], [10.6, 6.6]]) { const [x, y] = iso(a, b, 0); s += `<ellipse cx="${x}" cy="${y}" rx="120" ry="62" fill="url(#pool)"/>`; }
+  // plants in corners
+  const plant = (a, b) => { const [x, y] = iso(a, b, 0); return `<g><ellipse cx="${x}" cy="${y}" rx="16" ry="8" fill="#000" opacity=".35"/><path d="M${x - 11} ${y - 2} l3 -22 h16 l3 22z" fill="#3b2e25"/><circle cx="${x}" cy="${y - 38}" r="20" fill="#2f6b45"/><circle cx="${x - 10}" cy="${y - 46}" r="12" fill="#3d8a58"/><circle cx="${x + 10}" cy="${y - 42}" r="11" fill="#357a4e"/></g>`; };
+  s += plant(0.6, 0.6) + plant(12.4, 0.6) + plant(0.6, 8.6);
+  // desks
+  const spots = [[0.9, 1.1], [5.0, 1.1], [9.1, 1.1], [0.9, 5.9], [5.0, 5.9], [9.1, 5.9]];
+  desks.forEach((d, k) => {
+    const [gx, gy] = spots[k], w = 3.0, dp = 1.25, h = 0.72;
+    const [cx, cy] = iso(gx + w / 2, gy + dp / 2, h);
+    let g = `<g class="d3" data-desk3="${d.id}" tabindex="0" role="button" aria-label="${d.analyst}, ${d.name} desk. Open it." style="--h:${d.hue}"><g class="d3-lift">`;
+    // floor glow + rug
+    const [fx, fy] = iso(gx + w / 2, gy + dp + 0.4, 0);
+    g += `<ellipse class="d3-glow" cx="${fx}" cy="${fy}" rx="150" ry="62"/>`;
+    g += `<polygon points="${P([[gx - 0.3, gy - 0.2, 0], [gx + w + 0.3, gy - 0.2, 0], [gx + w + 0.3, gy + dp + 1.6, 0], [gx - 0.3, gy + dp + 1.6, 0]])}" class="d3-rug"/>`;
+    // desk box
+    g += `<polygon points="${P([[gx, gy + dp, 0], [gx + w, gy + dp, 0], [gx + w, gy + dp, h], [gx, gy + dp, h]])}" fill="#5a4029"/>`;
+    g += `<polygon points="${P([[gx + w, gy, 0], [gx + w, gy + dp, 0], [gx + w, gy + dp, h], [gx + w, gy, h]])}" fill="#3e2c1c"/>`;
+    g += `<polygon points="${P([[gx, gy, h], [gx + w, gy, h], [gx + w, gy + dp, h], [gx, gy + dp, h]])}" fill="#7a5a3c"/>`;
+    g += `<polygon points="${P([[gx, gy + dp - 0.04, h], [gx + w, gy + dp - 0.04, h], [gx + w, gy + dp, h], [gx, gy + dp, h]])}" fill="#c9a96a" opacity=".6"/>`;
+    // keyboard, mug, lamp, papers
+    g += `<polygon points="${P([[gx + 1.0, gy + 0.75, h], [gx + 2.0, gy + 0.75, h], [gx + 2.0, gy + 1.0, h], [gx + 1.0, gy + 1.0, h]])}" fill="#1d2229"/>`;
+    g += `<polygon points="${P([[gx + 0.2, gy + 0.7, h], [gx + 0.7, gy + 0.62, h], [gx + 0.78, gy + 1.0, h], [gx + 0.28, gy + 1.08, h]])}" fill="#efe9dc"/>`;
+    { const [mx, my] = iso(gx + 2.55, gy + 0.85, h); g += `<rect x="${mx - 5}" y="${my - 11}" width="10" height="11" rx="2" fill="#f2efe8"/><path d="M${mx + 5} ${my - 8} q5 2 0 6" stroke="#f2efe8" stroke-width="2" fill="none"/><path class="steam3" d="M${mx - 1} ${my - 14} q-3 -6 1 -12" stroke="#fff" stroke-opacity=".35" fill="none"/>`; }
+    // monitors (two screens standing near the back edge, facing you)
+    const scr = (a, b) => {
+      const z0 = h + 0.14, z1 = h + 0.92, yy = gy + 0.22;
+      const [bx, by] = iso((a + b) / 2, yy + 0.05, h);
+      let m = `<rect x="${bx - 3}" y="${by - 12}" width="6" height="12" fill="#1a1d22"/>`;
+      m += `<polygon points="${P([[a - 0.06, yy, z0 - 0.06], [b + 0.06, yy, z0 - 0.06], [b + 0.06, yy, z1 + 0.06], [a - 0.06, yy, z1 + 0.06]])}" fill="#0a0c10"/>`;
+      m += `<polygon class="d3-scr" points="${P([[a, yy, z0], [b, yy, z0], [b, yy, z1], [a, yy, z1]])}"/>`;
+      return { m, map: { o: iso(a, yy, z0), u: iso(b, yy, z0), v: iso(a, yy, z1) } };
+    };
+    const s1 = scr(gx + 0.25, gx + 1.45), s2 = scr(gx + 1.6, gx + 2.75);
+    SCREENS[d.id] = s1.map;
+    g += s1.m + s2.m;
+    g += `<polyline class="spark" data-spark="${d.id}" points=""/>`;
+    { const o = s2.map.o, u = s2.map.u, v = s2.map.v; let bars = ''; for (let r = 0; r < 6; r++) { const t = 0.15 + r * 0.13; const x0 = o[0] + (v[0] - o[0]) * (1 - t) + (u[0] - o[0]) * 0.1, y0 = o[1] + (v[1] - o[1]) * (1 - t) + (u[1] - o[1]) * 0.1; bars += `<line class="wl" pathLength="1" data-wl="${d.id}" data-r="${r}" x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${(x0 + (u[0] - o[0]) * 0.5).toFixed(1)}" y2="${(y0 + (u[1] - o[1]) * 0.5).toFixed(1)}"/>`; } g += bars; }
+    // analyst from behind on a chair, in front of the desk
+    const [px, py] = iso(gx + w / 2, gy + dp + 0.55, 0);
+    g += `<ellipse cx="${px}" cy="${py + 2}" rx="34" ry="12" fill="#000" opacity=".35"/>`;
+    g += personSVG(d.analyst).replace('<svg class="person ', `<svg x="${(px - 46).toFixed(1)}" y="${(py - 100).toFixed(1)}" width="92" height="100" class="p3 `);
+    // status beacon + name tag floating above
+    const [tx, ty] = iso(gx + w / 2, gy, h + 1.75);
+    g += `<g class="d3-tag" transform="translate(${tx.toFixed(1)} ${ty.toFixed(1)})"><rect x="-92" y="-30" width="184" height="46" rx="6"/><circle class="d3-dot" cx="-76" cy="-14" r="5"/>
+      <text x="-64" y="-9" class="d3-name">${d.analyst}</text><text x="-64" y="8" class="d3-desk">${d.name}</text>
+      <rect x="-80" y="11" width="160" height="2" fill="#263042"/><rect class="d3-meter" x="-80" y="11" width="2" height="2"/>
+      <text x="84" y="-9" text-anchor="end" class="d3-sym"></text><title></title><path d="M-6 16 l6 7 l6 -7z" fill="#0b111b"/></g>`;
+    g += `<polygon class="d3-hit" points="${P([[gx - 0.3, gy - 0.2, 0], [gx + w + 0.3, gy - 0.2, 0], [gx + w + 0.3, gy + dp + 1.6, 0], [gx - 0.3, gy + dp + 1.6, 0]])}"/>`;
+    g += `</g></g>`;
+    s += g;
+  });
+  const [vx] = iso(W, 0, 0);
+  return `<svg class="floor3d-svg" viewBox="0 0 ${Math.ceil(vx + 40)} ${Math.ceil(iso(W, D, 0)[1] + 20)}" role="group" aria-label="3D view of the floor. Click a desk to open it.">
+    <defs><linearGradient id="iwin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky.top}"/><stop offset="1" stop-color="${sky.bot}"/></linearGradient>
+    <linearGradient id="iwin2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky.top}" stop-opacity=".8"/><stop offset="1" stop-color="${sky.bot}" stop-opacity=".7"/></linearGradient>
+    <linearGradient id="brassH" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7a5e2e"/><stop offset=".5" stop-color="#e6cb8c"/><stop offset="1" stop-color="#7a5e2e"/></linearGradient>
+    <radialGradient id="pool"><stop offset="0" stop-color="#ffe9bd" stop-opacity=".13"/><stop offset="1" stop-color="#ffe9bd" stop-opacity="0"/></radialGradient>
+    <clipPath id="winclip">${winR.join('')}</clipPath></defs>${s}</svg>`;
 }
