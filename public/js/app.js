@@ -431,7 +431,7 @@ async function go(id, instant) {
   const el = $('#elevator'), num = $('#elevNum'), arrow = $('#elevArrow');
   const from = Math.max(0, LEVEL[S.scene]), to = Math.max(0, LEVEL[id]);
   arrow.textContent = to >= from ? '▲' : '▼'; num.textContent = LABEL[S.scene] || 'G';
-  el.classList.add('run'); await new Promise(r => requestAnimationFrame(r)); el.classList.add('closed');
+  el.classList.add('run'); await new Promise(r => setTimeout(r, 30)); el.classList.add('closed');
   await new Promise(r => setTimeout(r, 560));
   const steps = Math.abs(to - from), order = ['lobby', 'quant', 'ict', 'board', 'ph'];
   for (let k = 1; k <= steps; k++) { await new Promise(r => setTimeout(r, 260)); num.textContent = LABEL[order[from + (to > from ? k : -k)]]; }
