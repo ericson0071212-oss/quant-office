@@ -15,6 +15,15 @@ export const LOOKS = {
   Aisha: { skin: 4, hair: 0, style: 'wrap', shirt: '#8e3f8e', wrap: '#2c6b5a' },
   Victor: { skin: 2, hair: 7, style: 'short', shirt: '#2e7a46' },
   Vivian: { skin: 1, hair: 0, style: 'long', shirt: '#1e2a44', jacket: true },
+  Theo: { skin: 0, hair: 2, style: 'short', shirt: '#3a5f9e', glasses: true },
+  Grace: { skin: 5, hair: 0, style: 'bun', shirt: '#3f8f4f' },
+  Sam: { skin: 2, hair: 1, style: 'short', shirt: '#c0642f', headset: true },
+  Nadia: { skin: 1, hair: 6, style: 'long', shirt: '#a33a6f' },
+  Leo: { skin: 3, hair: 0, style: 'short', shirt: '#5a46a8', glasses: true },
+  Iris: { skin: 0, hair: 4, style: 'pony', shirt: '#2a8f86' },
+  Dominic: { skin: 2, hair: 0, style: 'bald', shirt: '#2a2a2e', jacket: true, headset: true },
+  Harper: { skin: 0, hair: 7, style: 'short', shirt: '#f2f2f2', jacket: true },
+  Quinn: { skin: 4, hair: 0, style: 'bun', shirt: '#3c4f7a', glasses: true },
 };
 
 function hair(l, h) {
@@ -42,10 +51,21 @@ export function personSVG(name, cls = '') {
         <circle cx="41.5" cy="57" r="4" fill="${s}"/><circle cx="78.5" cy="57" r="4" fill="${s}"/>
         <ellipse cx="60" cy="54" rx="17" ry="19" fill="${s}"/>
         ${hair(l, h)}
+        ${l.glasses ? '<path d="M41 56 L36 54" stroke="#15181c" stroke-width="2.5"/><path d="M79 56 L84 54" stroke="#15181c" stroke-width="2.5"/>' : ''}
         ${l.headset ? '<path d="M41 56 Q42 30 60 30 Q78 30 79 56" stroke="#15181c" stroke-width="3.5" fill="none"/><rect x="36" y="50" width="7" height="12" rx="3" fill="#15181c"/><rect x="77" y="50" width="7" height="12" rx="3" fill="#15181c"/>' : ''}
       </g>
     </g>
     <rect class="chair" x="30" y="104" width="60" height="30" rx="10" fill="#14171b"/>
     <rect x="34" y="106" width="52" height="4" rx="2" fill="#262b32"/>
   </svg>`;
+}
+
+// Seen from above for the overhead floor plan.
+export function topPerson(name, x, y, rot = 0) {
+  const l = LOOKS[name] || LOOKS.Marco, s = SKIN[l.skin], h = l.style === 'wrap' ? l.wrap : HAIR[l.hair];
+  return `<g class="tp" transform="translate(${x} ${y}) rotate(${rot})">
+    <ellipse cx="0" cy="6" rx="15" ry="9" fill="${l.jacket ? '#141c2e' : l.shirt}"/>
+    <g class="tp-arms"><rect class="ta1" x="-14" y="-12" width="6" height="15" rx="3" fill="${l.shirt}"/><rect class="ta2" x="8" y="-12" width="6" height="15" rx="3" fill="${l.shirt}"/></g>
+    <circle cx="0" cy="2" r="8" fill="${l.style === 'bald' ? s : h}"/>${l.style === 'bun' ? `<circle cx="0" cy="9" r="3.5" fill="${h}"/>` : ''}${l.headset ? '<path d="M-8 2 A8 8 0 0 1 8 2" stroke="#15181c" stroke-width="2" fill="none"/>' : ''}
+  </g>`;
 }

@@ -4,6 +4,7 @@ import { fetchLive, demoBars } from './data.js';
 import { sessionAt, inWin, ny, marketOpen } from './time.js';
 import * as Q from './quant.js';
 import * as K from './ict.js';
+import * as M from './math.js';
 
 const MAXBARS = 48;
 
@@ -21,14 +22,14 @@ export function makeCtx(sym, b, d, settings) {
 
 export function evaluate(s, b) {
   if (s.zPath) {
-    const { z, k } = s.zPath, sgn = s.dir === 'short' ? 1 : -1, zE = s.zEntry;
+    const { z, k } = s.zPath, sgn = s.dir === 'short' ? 1 : -1, zE = s.zEntry, zX = s.zExit ?? 0, zS = s.zStop ?? 3.5;
+    const R = zv => (sgn * (zE - zv)) / (zS - Math.abs(zE));
     for (let q = k + 1; q < Math.min(z.length, k + 1 + MAXBARS); q++) {
-      if (sgn * z[q] <= 0) return { status: 'win', r: (sgn * (zE - z[q])) / (3.5 - Math.abs(zE)), bars: q - k };
-      if (sgn * z[q] >= 3.5) return { status: 'loss', r: -1, bars: q - k };
+      if (sgn * z[q] <= zX) return { status: 'win', r: R(zX), bars: q - k }; // booked at the exit level, no overshoot credit
+      if (sgn * z[q] >= zS) return { status: 'loss', r: -1, bars: q - k };
     }
     if (z.length - k - 1 < MAXBARS) return { status: 'open', r: 0 };
-    const zl = z[k + MAXBARS];
-    return { status: 'timeout', r: (sgn * (zE - zl)) / (3.5 - Math.abs(zE)) };
+    return { status: 'timeout', r: R(z[k + MAXBARS]) };
   }
   const L = s.dir === 'long' ? 1 : -1, risk = Math.abs(s.entry - s.stop);
   if (!(risk > 0)) return { status: 'open', r: 0 };
@@ -58,7 +59,8 @@ export function runDesks(ctxs, settings) {
     const ref = K.REF[sym] && ctxs[K.REF[sym]] ? ctxs[K.REF[sym]] : null;
     const jobs = [['turtle', () => Q.turtle(c)], ['trend', () => Q.trend(c)], ['meanrev', () => Q.meanrev(c)], ['vwap', () => Q.vwapDesk(c)],
       ['orb', () => Q.orb(c)], ['sweep', () => K.sweep(c)], ['mss', () => K.mss(c)], ['fvg', () => K.fvg(c)],
-      ['silver', () => K.silver(c, DESKS.find(d => d.id === 'silver'))], ['aplus', () => K.aplus(c, ref)]];
+      ['silver', () => K.silver(c, DESKS.find(d => d.id === 'silver'))], ['aplus', () => K.aplus(c, ref)],
+      ['oxford', () => M.oxford(c)], ['vratio', () => M.vratio(c)], ['intramom', () => M.intramom(c)], ['jumps', () => M.jumps(c)], ['react', () => M.react(c)]];
     for (const [id, fn] of jobs) {
       try { all.push(...fn()); } catch (e) { console.error(id, sym, e); }
     }
@@ -67,6 +69,7 @@ export function runDesks(ctxs, settings) {
     if (!on(a) || !ctxs[b]) continue;
     try { all.push(...Q.pairs(ctxs[a], ctxs[b])); } catch (e) { console.error('pairs', e); }
     try { all.push(...K.smt(ctxs[a], ctxs[b])); } catch (e) { console.error('smt', e); }
+    try { all.push(...M.ou(ctxs[a], ctxs[b])); } catch (e) { console.error('ou', e); }
   }
   for (const s of all) {
     s.id = `${s.desk}|${s.sym}|${s.t}|${s.dir}${s.pair ? '|' + s.pair : ''}`;
@@ -133,17 +136,17 @@ export function scoreAll(sigs) {
       const w = o.status === 'win' ? 1 : o.status === 'timeout' && o.r > 0 ? 0.5 : 0;
       nd++; wd += w; if (o.sym === s.sym) { ns++; ws += w; }
     }
-    const pDesk = (wd + 0.8) / (nd + 2);            // prior 40% with weight 2
-    const pHist = (ws + 4 * pDesk) / (ns + 4);      // market record shrunk to desk record
+    const pDesk = (wd + 2.4) / (nd + 6);            // prior 40% with weight 6 (live check showed weaker shrinkage overstated confidence)
+    const pHist = (ws + 8 * pDesk) / (ns + 8);      // market record shrunk to desk record
     let agree = 0, against = 0;
     for (const o of sigs) {
       if (o === s || o.sym !== s.sym || o.desk === s.desk || Math.abs(o.t - s.t) > 30 * 60e3 || o.t > s.t) continue;
       if (o.dir === s.dir) agree++; else against++;
     }
     const gradeAdj = { 'A+': 0.06, A: 0.02, B: -0.08, Context: -0.05 }[s.grade] || 0;
-    const adj = Math.min(0.15, agree * 0.06) - against * 0.06 + gradeAdj;
+    const adj = Math.min(0.1, agree * 0.05) - against * 0.06 + gradeAdj;
     const conf = Math.max(0.05, Math.min(0.9, pHist + adj));
-    const R1 = s.zPath ? 1.33 : Math.abs(s.tp1 - s.entry) / Math.abs(s.entry - s.stop);
+    const R1 = s.zPath ? (Math.abs(s.zEntry) - (s.zExit ?? 0)) / ((s.zStop ?? 3.5) - Math.abs(s.zEntry)) : Math.abs(s.tp1 - s.entry) / Math.abs(s.entry - s.stop);
     s.conf = conf; s.ev = conf * R1 - (1 - conf);
     s.confWhy = { n: ns, rate: ns ? ws / ns : null, nd, deskRate: nd ? wd / nd : null, agree, against, gradeAdj };
     s.vp = conf >= VP_THRESHOLD && s.ev > 0 && nd >= 5;
@@ -154,6 +157,30 @@ export function scoreAll(sigs) {
     if (!s.vp) continue;
     if (last[s.sym] && s.t - last[s.sym] < 30 * 60e3) { s.vp = false; s.vpDup = true; continue; }
     last[s.sym] = s.t;
+  }
+  return sigs;
+}
+
+// ---------- Shot Caller: NQ and ES only, quant and research-lab desks only ----------
+// Calls a setup when confidence is at least 55%, expectancy is positive, the desk has a record,
+// and no other quant desk fired the other way on that market in the hour before.
+export const SC_THRESHOLD = 0.55, SC_SYMS = ['NQ', 'ES'];
+export function shotCalls(sigs) {
+  const floorOf = Object.fromEntries(DESKS.map(d => [d.id, d.floor]));
+  const quant = s => floorOf[s.desk] === 'quant' || floorOf[s.desk] === 'lab';
+  const asc = [...sigs].sort((a, b) => a.t - b.t), last = {};
+  for (const s of asc) {
+    s.sc = false;
+    if (!SC_SYMS.includes(s.sym) || !quant(s) || !(s.conf >= SC_THRESHOLD) || !(s.ev > 0) || (s.confWhy?.nd || 0) < 5) continue;
+    let with_ = 0, against = 0;
+    for (const o of asc) {
+      if (o.t > s.t) break;
+      if (o === s || o.sym !== s.sym || !quant(o) || s.t - o.t > 60 * 60e3) continue;
+      if (o.dir === s.dir) with_++; else against++;
+    }
+    if (against) continue;
+    if (last[s.sym] && s.t - last[s.sym] < 30 * 60e3) continue;
+    last[s.sym] = s.t; s.sc = true; s.scWith = with_;
   }
   return sigs;
 }

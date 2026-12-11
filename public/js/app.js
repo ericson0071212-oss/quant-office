@@ -4,8 +4,10 @@ import { makeCtx, runDesks, deskStats, deskActive, loadAll, scoreAll, VP_THRESHO
 import { computeProx } from './prox.js';
 import { drawChart } from './chart.js';
 import { drawMonitor } from './monitors.js';
-import { personSVG } from './people.js';
-import { buildingSVG, lobbySVG, windowStrip, skyAt } from './scenes.js';
+import { personSVG, topPerson } from './people.js';
+import { buildingSVG, lobbySVG, windowStrip, skyAt, planSVG } from './scenes.js';
+import * as F from './floors.js';
+import { shotCalls } from './engine.js';
 import { prep } from './ict.js';
 
 {
@@ -15,17 +17,19 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('qo.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('qo.' + k, JSON.stringify(v)); } catch {} },
 };
-const DEF = { mode: 'live', instruments: INSTRUMENTS.map(i => i.sym), sessions: DEFAULT_SESSIONS, sound: true, notify: true, ntfy: '', muted: [], alertSyms: ['NQ', 'ES', 'GC', 'SI'], notifyLevel: 'vp' };
+const DEF = { mode: 'live', instruments: INSTRUMENTS.map(i => i.sym), sessions: DEFAULT_SESSIONS, sound: true, notify: true, ntfy: '', muted: [], alertSyms: ['NQ', 'ES', 'GC', 'SI'], notifyLevel: 'vpsc', focusOnly: true };
 const settings = { ...DEF, ...store.get('settings', {}) };
 const deskById = Object.fromEntries(DESKS.map(d => [d.id, d]));
-const SCENES = ['street', 'lobby', 'quant', 'ict', 'board', 'ph'];
-const LEVEL = { street: -1, lobby: 0, quant: 1, ict: 2, board: 3, ph: 4 };
-const LABEL = { lobby: 'G', quant: '1', ict: '2', board: '3', ph: 'PH' };
+const ORDER = ['garage', 'dir', 'lobby', 'quant', 'ict', 'board', 'lab', 'log', 'ceo', 'shot', 'ph'];
+const SCENES = ['street', ...ORDER];
+const LABEL = { garage: 'P', dir: 'B1', lobby: 'G', quant: '1', ict: '2', board: '3', lab: '4', log: '5', ceo: '6', shot: '7', ph: 'PH' };
+const DESK_FLOORS = ['quant', 'ict', 'lab'];
+const isDeskFloor = id => DESK_FLOORS.includes(id);
 const S = {
   scene: SCENES.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'street',
   alertsOn: store.get('alertsOn', false), seen: new Set(store.get('seen', [])), fresh: new Set(), first: true,
   ctxs: {}, sigs: [], stats: {}, prox: {}, modeUsed: settings.mode, delay: null, updated: null, loading: true,
-  desk: {}, chatter: [], view: null, boardFilter: 'all', extraCalls: [],
+  desk: {}, chatter: [], view: null, boardFilter: 'all', extraCalls: [], focus: store.get('focus', null), floorView: store.get('floorView', 'office'),
 };
 for (const d of DESKS) S.desk[d.id] = { k: DESKS.indexOf(d) * 3, phase: Math.random(), alertUntil: 0, vp: false, sig: null };
 const fmtP = (sym, v) => v == null || !isFinite(v) ? '—' : Number(v).toLocaleString('en-US', { minimumFractionDigits: INSTR[sym].dp, maximumFractionDigits: INSTR[sym].dp });
@@ -87,9 +91,10 @@ function renderStreet() {
   if (!$('#cityWrap').firstChild || S.skyName !== skyAt().name) { $('#cityWrap').innerHTML = buildingSVG(); S.skyName = skyAt().name; setTickers(); }
   const d = today(), td = S.sigs.filter(s => ny(s.t).date === d);
   const on = DESKS.filter(x => deskActive(x, settings)).length;
-  $('#streetStats').innerHTML = `<div><b>${td.length}</b><small>setups today</small></div><div><b style="color:var(--gold)">${td.filter(s => s.vp).length}</b><small>VP calls today</small></div><div><b>${on ? on : 12}</b><small>${on ? 'desks in a live window' : 'analysts prepping'}</small></div>`;
+  $('#streetStats').innerHTML = `<div><b>${td.length}</b><small>setups today</small></div><div><b style="color:var(--gold)">${td.filter(s => s.vp).length}</b><small>VP calls today</small></div><div><b>${on ? on : DESKS.length}</b><small>${on ? 'desks in a live window' : 'analysts prepping'}</small></div>`;
   const recent = Date.now() - 20 * 60e3 - (S.delay || 600) * 1000;
-  for (const [id, f] of [['quant', 'quant'], ['ict', 'ict']]) $(`.fband[data-go=${id}]`)?.classList.toggle('alarmed', S.sigs.some(s => deskById[s.desk].floor === f && s.t > recent));
+  for (const f of DESK_FLOORS) $(`.fband[data-go=${f}]`)?.classList.toggle('alarmed', S.sigs.some(s => deskById[s.desk].floor === f && s.t > recent));
+  $('.fband[data-go=shot]')?.classList.toggle('alarmed', S.sigs.some(s => s.sc && s.t > recent));
   $('.fband[data-go=board]')?.classList.toggle('alarmed', S.sigs.some(s => s.t > recent));
   $('.fband[data-go=ph]')?.classList.toggle('alarmed', S.sigs.some(s => s.vp && s.t > recent));
 }
@@ -99,12 +104,8 @@ function renderLobby() {
   if (!$('#lobbyArt').firstChild) $('#lobbyArt').innerHTML = lobbySVG();
   const d = today(), td = S.sigs.filter(s => ny(s.t).date === d);
   const cnt = f => td.filter(s => deskById[s.desk].floor === f).length;
-  const rows = [
-    ['ph', 'PH', 'VP office', 'Vivian calls only 60%+ setups', `${td.filter(s => s.vp).length} calls today`],
-    ['board', '3', 'Trade board', 'Every setup from every desk', `${td.length} posted`],
-    ['ict', '2', 'ICT / SMC floor', 'Sweeps, MSS, FVG, Silver Bullet, SMT, A+', `${cnt('ict')} setups`],
-    ['quant', '1', 'Quant floor', 'Turtle, trend, mean reversion, VWAP, ORB, pairs', `${cnt('quant')} setups`],
-  ];
+  const extra = { ph: `${td.filter(s => s.vp).length} calls today`, shot: `${td.filter(s => s.sc).length} calls today`, ceo: F.focusActive() ? 'focus set' : 'no focus yet', log: `${F.J.trades().length} trades`, lab: `${cnt('lab')} setups`, board: `${td.length} posted`, ict: `${cnt('ict')} setups`, quant: `${cnt('quant')} setups`, dir: 'search', garage: '' };
+  const rows = F.LEVELS.filter(x => x[0] !== 'lobby').map(([id, n, name, sub]) => [id, n, name, sub, extra[id] || '']);
   const lb = $('#lobbyBoard');
   if (lb) lb.innerHTML = tickerItems().slice(0, 8).map((it, k) => `<text x="${k < 4 ? 590 : 750}" y="${196 + (k % 4) * 28}" class="lb-row" fill="${it.up ? '#3cf0a8' : '#ff6b6b'}">${esc(it.txt.replace(/ [▲▼].*$/, ''))} ${it.up ? '▲' : '▼'}</text>`).join('');
   $('#directory').innerHTML = rows.map(([id, n, name, sub, c]) => `<li><button class="dir-item" data-go="${id}"><span class="n">${n}</span><span><b>${name}</b><small>${sub}</small></span><span class="cnt">${c}</span></button></li>`).join('');
@@ -113,7 +114,7 @@ function renderLobby() {
 // ---------- desk floors ----------
 function buildFloor(floor) {
   const f = FLOORS.find(x => x.id === floor);
-  $('#floorNum').textContent = floor === 'quant' ? '1' : '2';
+  $('#floorNum').textContent = LABEL[floor];
   $('#floorName').textContent = f.name;
   $('#floorBlurb').textContent = f.blurb + ' Every analyst scans all markets nonstop; setups fire only inside the session windows.';
   $('#wall').innerHTML = windowStrip(floor);
@@ -129,11 +130,37 @@ function buildFloor(floor) {
     </div>`).join('');
   S.chatter = [];
   $('#chatter').innerHTML = '';
+  buildPlan(floor);
+  setFloorView(S.floorView);
   updateFloor(true);
 }
 const PAIR_A = ['NQ', 'ES', 'GC', 'RTY'], SMT_OK = ['NQ', 'ES', 'YM', 'RTY', 'GC', 'SI'];
 function deskSyms(id) { const on = symsOn(); return id === 'pairs' ? on.filter(s => PAIR_A.includes(s)) : id === 'smt' ? on.filter(s => SMT_OK.includes(s)) : on; }
-function focusSym(id) { const syms = deskSyms(id); return syms.length ? syms[S.desk[id].k % syms.length] : null; }
+function focusSym(id) {
+  let syms = deskSyms(id); const f = F.focusActive();
+  if (f) { const fs = syms.filter(s => f.markets.includes(s)); if (fs.length) syms = S.desk[id].k % 4 === 3 ? syms : fs; } // the session focus gets 3 of every 4 looks
+  return syms.length ? syms[S.desk[id].k % syms.length] : null;
+}
+// ---------- overhead floor plan ----------
+function buildPlan(floor) {
+  const ds = DESKS.filter(d => d.floor === floor);
+  $('#plan').innerHTML = planSVG(ds.map(d => ({ id: d.id, name: d.name, analyst: d.analyst, hue: d.hue, person: topPerson(d.analyst, 0, 0) })), floor);
+}
+function setFloorView(v) {
+  S.floorView = v; store.set('floorView', v);
+  $('#desks').hidden = v === 'plan'; $('#plan').hidden = v !== 'plan';
+  $$('#viewSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === v));
+}
+function updatePlan() {
+  const now = Date.now();
+  for (const g of $$('#plan .pdesk')) {
+    const id = g.dataset.desk, st = S.desk[id], sym = focusSym(id), pr = (sym && S.prox[id]?.[sym]) || { p: 0, note: '' };
+    const alert = st.alertUntil > now;
+    g.classList.toggle('alert', alert); g.classList.toggle('vp', alert && st.vp); g.classList.toggle('focus', !alert && pr.p >= 0.8); g.classList.toggle('off', !deskActive(deskById[id], settings));
+    const t = g.querySelector('.pnote'); if (t) t.textContent = alert && st.sig ? `${st.sig.sym} ${st.sig.dir.toUpperCase()} fired · ${pct(st.sig.conf)}` : sym ? `${sym} · ${Math.round(pr.p * 100)}% close` : '…';
+    const m = g.querySelector('.pmeter'); if (m) m.setAttribute('width', (Math.max(0.02, pr.p) * 120).toFixed(0));
+  }
+}
 function deskLevels(id, sym) {
   const c = S.ctxs[sym]; if (!c) return [];
   if (['sweep', 'aplus', 'silver', 'smt', 'fvg', 'mss'].includes(id)) {
@@ -161,7 +188,8 @@ function updateDesk(el, id, scan) {
   el.querySelector('.ws-stats').textContent = `${x.today ?? 0} today · ${x.wr == null ? '—' : pct(x.wr)} win`;
 }
 function updateFloor(scan) {
-  if (!['quant', 'ict'].includes(S.scene)) return;
+  if (!isDeskFloor(S.scene)) return;
+  if (S.floorView === 'plan') updatePlan();
   for (const el of $$('#desks .ws')) updateDesk(el, el.dataset.desk, scan);
   // neighbours turn to look at a desk that just fired
   const els = $$('#desks .ws'), hot = els.findIndex(e => e.classList.contains('alert'));
@@ -184,33 +212,34 @@ const VERBS = ['Checking', 'Scanning', 'Re-running', 'Watching', 'Measuring', 'U
 function scanStep() {
   const syms = symsOn(); if (!syms.length) return;
   for (const d of DESKS) S.desk[d.id].k++;
-  if (['quant', 'ict'].includes(S.scene)) {
+  if (isDeskFloor(S.scene)) {
     updateFloor(true);
     const ds = DESKS.filter(d => d.floor === S.scene), d = ds[Math.floor(Math.random() * ds.length)], sym = focusSym(d.id), p = S.prox[d.id]?.[sym];
     if (p) chatterLine(d, `${p.p >= 0.8 ? 'Close on' : p.p < 0.2 ? 'Nothing yet on' : VERBS[S.desk[d.id].k % VERBS.length]} ${sym}: ${p.note}`, p.p >= 0.8 ? 'vp' : '');
   }
   if (S.scene === 'ph') vpTalk();
+  if (S.scene === 'shot' && S.desk.turtle.k % 3 === 0) F.renderShot(); else if (S.scene === 'shot') F.scTalk();
   if (S.scene === 'board') renderHeat();
   if (S.scene === 'lobby' && Math.random() < 0.35) {
     const e = $$('.elev')[Math.floor(Math.random() * 3)], n = e?.querySelector('.elev-num');
-    if (e) { if (e.classList.contains('open')) e.classList.remove('open'); else { n.textContent = ['1', '2', '3', 'PH', 'G'][Math.floor(Math.random() * 5)]; if (n.textContent === 'G') e.classList.add('open'); } }
+    if (e) { if (e.classList.contains('open')) e.classList.remove('open'); else { n.textContent = ['1', '2', '3', '4', '5', '6', '7', 'PH', 'B1', 'G'][Math.floor(Math.random() * 10)]; if (n.textContent === 'G') e.classList.add('open'); } }
   }
 }
 
 // ---------- trade board ----------
 function tileHTML(s) {
   const d = deskById[s.desk];
-  const lv = s.zPath ? [['Pair', s.pair], ['Entry', fmtP(s.sym, s.entry)], ['z', s.zEntry.toFixed(2)], ['Exit', 'z 0']] :
+  const lv = s.zPath ? [['Pair', s.pair], ['Entry', fmtP(s.sym, s.entry)], [s.desk === 'ou' ? 's' : 'z', s.zEntry.toFixed(2)], ['Exit', `${s.desk === 'ou' ? 's' : 'z'} ${s.zExit ?? 0}`]] :
     [[s.type === 'limit' ? 'Limit' : 'Entry', fmtP(s.sym, s.entry)], ['Stop', fmtP(s.sym, s.stop)], ['TP1', fmtP(s.sym, s.tp1)], ['TP2', fmtP(s.sym, s.tp2)]];
   return `<li class="tile ${s.vp ? 'vp' : ''} ${S.fresh.has(s.id) ? 'fresh' : ''}" data-sig="${esc(s.id)}" tabindex="0">
-    <div class="tt"><span class="dir ${s.dir}">${s.dir}</span><span class="sym">${esc(s.sym)}</span>${s.grade ? `<span class="grade">${esc(s.grade)}</span>` : ''}<span class="conf ${s.vp ? 'hi' : ''}">${pct(s.conf)}${s.vp ? ' ★VP' : ''}</span><span class="tm">${when(s.t)}</span></div>
+    <div class="tt"><span class="dir ${s.dir}">${s.dir}</span><span class="sym">${esc(s.sym)}</span>${s.grade ? `<span class="grade">${esc(s.grade)}</span>` : ''}<span class="conf ${s.vp ? 'hi' : ''}">${pct(s.conf)}${s.vp ? ' ★VP' : ''}${s.sc ? ' ◆SC' : ''}</span>${F.onFocus(s) ? '<span class="fbadge">FOCUS</span>' : ''}<span class="tm">${when(s.t)}</span></div>
     <div class="who">${esc(d.analyst)} · ${esc(d.name)} · <span class="st ${s.status}">${esc(status(s))}</span></div>
     <div class="lv">${lv.map(([k, v]) => `<div><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</div></li>`;
 }
 function renderBoard() {
   $$('#boardFilter button').forEach(b => b.setAttribute('aria-pressed', b.dataset.bf === S.boardFilter));
   const f = S.boardFilter;
-  const list = S.sigs.filter(s => f === 'all' || (f === 'vp' ? s.vp : deskById[s.desk].floor === f)).slice(0, 120);
+  const list = S.sigs.filter(s => f === 'all' || (f === 'vp' ? s.vp : f === 'sc' ? s.sc : f === 'focus' ? F.onFocus(s) : deskById[s.desk].floor === f)).slice(0, 120);
   $('#tiles').innerHTML = list.map(tileHTML).join('') || '<li class="empty">No setups in the loaded data yet.</li>';
   renderHeat();
 }
@@ -235,10 +264,9 @@ function renderVP() {
   const now = Date.now();
   $('#vpCalls').innerHTML = calls.length ? calls.map(s => {
     const live = now < validity(s) && ['pending', 'open'].includes(s.status), i = INSTR[s.sym], risk = s.zPath ? null : Math.abs(s.entry - s.stop);
-    const plan = s.zPath ? `${esc(s.legs)}. Exit at z 0, stop at |z| 3.5.` :
-      `${s.type === 'limit' ? 'Limit' : 'Market'} <b class="num">${fmtP(s.sym, s.entry)}</b>, stop <b class="num">${fmtP(s.sym, s.stop)}</b>, TP1 <b class="num">${fmtP(s.sym, s.tp1)}</b> (${(Math.abs(s.tp1 - s.entry) / risk).toFixed(1)}R), TP2 <b class="num">${fmtP(s.sym, s.tp2)}</b>. Risk $${Math.round(risk * i.mpv)} per ${i.micro}.`;
+    const plan = planLine(s);
     return `<li class="call ${S.fresh.has(s.id) ? 'fresh' : ''} ${live ? '' : 'done'}" data-sig="${esc(s.id)}" tabindex="0">
-      <div class="ct"><span class="dir ${s.dir}">${s.dir}</span><span class="sym">${esc(s.sym)}</span>${s.grade ? `<span class="grade">${esc(s.grade)}</span>` : ''}<span class="big">${pct(s.conf)}</span><span class="st ${live ? 'open' : s.status}">${live ? 'TAKE IT NOW · valid to ' + hhmm(validity(s)) : esc(status(s))}</span><span class="tm" style="margin-left:auto;color:var(--ink-2)">${when(s.t)}</span></div>
+      <div class="ct"><span class="dir ${s.dir}">${s.dir}</span><span class="sym">${esc(s.sym)}</span>${s.grade ? `<span class="grade">${esc(s.grade)}</span>` : ''}<span class="big">${pct(s.conf)}</span>${F.onFocus(s) ? '<span class="fbadge">FOCUS</span>' : ''}<span class="st ${live ? 'open' : s.status}">${live ? 'TAKE IT NOW · valid to ' + hhmm(validity(s)) : esc(status(s))}</span><span class="tm" style="margin-left:auto;color:var(--ink-2)">${when(s.t)}</span></div>
       <p class="say">${s.test ? '<b>Test call.</b> ' : ''}${live ? 'Take it: ' : ''}${plan}</p>
       <small class="sub">${esc(deskById[s.desk].analyst)} (${esc(deskById[s.desk].name)}) · ${confLine(s)}</small></li>`;
   }).join('') : `<li class="empty">No trade has reached 60% yet. Vivian is reviewing every setup the desks send up; she'll call you the moment one qualifies.</li>`;
@@ -248,6 +276,12 @@ function renderVP() {
   const w = res.filter(s => s.status === 'win').length, r = res.reduce((a, s) => a + s.r, 0);
   $('#vpRecord').innerHTML = `<div><b>${res.length}</b><small>calls resolved</small></div><div><b>${res.length ? pct(w / res.length) : '—'}</b><small>hit TP1 first</small></div><div><b>${res.length ? rTxt(r / res.length) : '—'}</b><small>avg per call</small></div>`;
   vpTalk();
+}
+function planLine(s) {
+  const i = INSTR[s.sym];
+  if (s.zPath) { const k = s.desk === 'ou' ? 's' : 'z'; return `${esc(s.legs)}. Exit at |${k}| ${s.zExit ?? 0}, stop at |${k}| ${s.zStop ?? 3.5}.`; }
+  const risk = Math.abs(s.entry - s.stop);
+  return `${s.type === 'limit' ? 'Limit' : 'Market'} <b class="num">${fmtP(s.sym, s.entry)}</b>, stop <b class="num">${fmtP(s.sym, s.stop)}</b>, TP1 <b class="num">${fmtP(s.sym, s.tp1)}</b> (${(Math.abs(s.tp1 - s.entry) / risk).toFixed(1)}R), TP2 <b class="num">${fmtP(s.sym, s.tp2)}</b>. Risk $${Math.round(risk * i.mpv)} per ${i.micro}${s.size ? `, size ×${s.size.toFixed(2)}` : ''}.`;
 }
 function confLine(s) {
   const w = s.confWhy || {};
@@ -296,7 +330,8 @@ function deskView(d) {
     return `<tr><td><b>${sym}</b><br><small class="sub">${esc(INSTR[sym].name)}</small></td><td class="n">${fmtP(sym, c.b.at(-1).c)}</td><td>${esc(p.note || '')}</td><td class="n">${Math.round((p.p || 0) * 100)}</td><td class="n">${mine.length}</td><td class="n">${res.length ? pct(res.filter(s => s.status === 'win').length / res.length) : '—'}</td></tr>`;
   }).join('');
   return `<h2 id="dTitle">${esc(d.analyst)} · ${esc(d.name)}</h2><p class="sub">${esc(FLOORS.find(f => f.id === d.floor).name)} · ${deskActive(d, settings) ? 'in a live window, setups can fire' : 'outside the windows, prepping levels'}</p>
-    <div class="rule"><b>The rule.</b> ${esc(d.rule)}<br><small class="sub">From: ${esc(d.source)}</small></div>
+    <div class="rule"><b>The rule.</b> ${esc(d.rule)}<br><small class="sub">From: ${esc(d.source)}${d.url ? ` · <a href="${esc(d.url)}" target="_blank" rel="noopener">read the paper</a>` : ''}</small></div>
+    ${c0(d)}
     <div class="big-lv"><div><small>Setups, last 5 days</small><b>${st.n ?? 0}</b></div><div><small>Hit TP1 first</small><b>${st.wr == null ? '—' : pct(st.wr)}</b></div><div><small>Average</small><b>${st.avg == null ? '—' : rTxt(st.avg)}</b></div><div><small>Sent to the VP</small><b>${sigs.filter(s => s.vp).length}</b></div></div>
     <h3>What ${esc(d.analyst)} sees right now</h3>
     <div class="scroll"><table><thead><tr><th>Market</th><th class="n">Last</th><th>Reading</th><th class="n">Close</th><th class="n">Setups</th><th class="n">Win</th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -305,14 +340,16 @@ function deskView(d) {
     ${sigs.slice(0, 60).map(s => `<tr class="trow" data-sig="${esc(s.id)}" tabindex="0"><td>${when(s.t)}</td><td><b>${esc(s.sym)}</b>${s.grade ? ` <span class="grade">${esc(s.grade)}</span>` : ''}</td><td><span class="dir ${s.dir}">${s.dir}</span></td><td class="n">${fmtP(s.sym, s.entry)}</td><td class="n">${pct(s.conf)}${s.vp ? ' ★' : ''}</td><td><span class="st ${s.status}">${esc(status(s))}</span></td></tr>`).join('')}</tbody></table></div>` : '<p class="sub">No setups in the loaded data yet.</p>'}
     <p class="sub" style="margin-top:14px">Results replay each setup on the following 5-minute bars: a win is TP1 before the stop (same-bar ties count as losses), limits must fill within an hour, trades still open after four hours close at market. No costs or slippage.</p>`;
 }
+function c0(d) { const r = S.ctxs[symsOn()[0]]?.read?.[d.id]; return r && Object.keys(r).length ? `<p class="sub">Live readings on ${symsOn()[0]}: ${Object.entries(r).map(([k, v]) => `${esc(k)} <b class="num">${esc(v)}</b>`).join(' · ')}</p>` : ''; }
 function sigView(s) {
   const d = deskById[s.desk], i = INSTR[s.sym], risk = s.zPath ? null : Math.abs(s.entry - s.stop);
-  const lv = s.zPath ? `<div><small>Entry (${esc(s.sym)})</small><b>${fmtP(s.sym, s.entry)}</b></div><div><small>Spread z</small><b>${s.zEntry.toFixed(2)}</b></div><div><small>Exit</small><b>z = 0</b></div><div><small>Stop</small><b>|z| = 3.5</b></div>` :
+  const zk = s.desk === 'ou' ? 's' : 'z';
+  const lv = s.zPath ? `<div><small>Entry (${esc(s.sym)})</small><b>${fmtP(s.sym, s.entry)}</b></div><div><small>${s.desk === 'ou' ? 'OU s-score' : 'Spread z'}</small><b>${s.zEntry.toFixed(2)}</b></div><div><small>Exit</small><b>|${zk}| = ${s.zExit ?? 0}</b></div><div><small>Stop</small><b>|${zk}| = ${s.zStop ?? 3.5}</b></div>` :
     `<div><small>${s.type === 'limit' ? 'Limit entry' : 'Entry'}</small><b>${fmtP(s.sym, s.entry)}</b></div><div><small>Stop</small><b style="color:var(--short)">${fmtP(s.sym, s.stop)}</b></div><div><small>TP1 · ${(Math.abs(s.tp1 - s.entry) / risk).toFixed(1)}R</small><b style="color:var(--long)">${fmtP(s.sym, s.tp1)}</b></div><div><small>TP2 · ${(Math.abs(s.tp2 - s.entry) / risk).toFixed(1)}R</small><b style="color:var(--long)">${fmtP(s.sym, s.tp2)}</b></div>`;
   const w = s.confWhy || {};
   return `<h2 id="dTitle">${esc(s.sym)} ${s.dir} · ${esc(d.name)}${s.grade ? ` <span class="grade">${esc(s.grade)}</span>` : ''}</h2>
     <p class="sub">${esc(i.name)} futures · ${esc(s.session || '')} · ${when(s.t)} New York · <span class="st ${s.status}">${esc(status(s))}</span></p>
-    <div class="confbox"><b>${s.vp ? 'VP call' : 'VP passed'} · confidence ${pct(s.conf)}</b><div class="confbar"><i style="width:${Math.round(s.conf * 100)}%"></i></div>
+    <div class="confbox"><b>${s.vp ? 'VP call' : 'VP passed'}${s.sc ? ' · Shot Caller call' : ''} · confidence ${pct(s.conf)}</b><div class="confbar"><i style="width:${Math.round(s.conf * 100)}%"></i></div>
       <small class="sub">${w.n != null ? `Desk record before this setup: ${w.nd} resolved setups (${w.deskRate == null ? '—' : pct(w.deskRate)} hit TP1), ${w.n} on ${esc(s.sym)} (${w.rate == null ? '—' : pct(w.rate)}). ${w.agree ? w.agree + ' other desk(s) agreed. ' : ''}${w.against ? w.against + ' disagreed. ' : ''}Expected value ${s.ev >= 0 ? '+' : ''}${s.ev.toFixed(2)}R.` : 'Test call.'} The white line marks 60%. This is an estimate from recent history, not a guarantee.</small></div>
     <div class="big-lv">${lv}</div>
     ${risk ? `<p class="sub">Risk per contract: <b class="num">$${Math.round(risk * i.pv).toLocaleString()}</b> on ${i.sym}, <b class="num">$${Math.round(risk * i.mpv).toLocaleString()}</b> on ${i.micro}.</p>` : ''}
@@ -322,8 +359,8 @@ function sigView(s) {
 }
 function planText(s) {
   const d = deskById[s.desk];
-  const lv = s.zPath ? `${s.legs}. Entry z ${s.zEntry.toFixed(2)}, exit z 0, stop |z| 3.5.` : `${s.type === 'limit' ? 'Limit' : 'Entry'} ${fmtP(s.sym, s.entry)}, stop ${fmtP(s.sym, s.stop)}, TP1 ${fmtP(s.sym, s.tp1)}, TP2 ${fmtP(s.sym, s.tp2)}.`;
-  return `${s.vp ? 'VP CALL: ' : ''}${s.sym} ${s.dir.toUpperCase()} - ${d.name}${s.grade ? ' (' + s.grade + ')' : ''} - ${pct(s.conf)} - ${when(s.t)} NY\n${lv}\n${s.why.join('; ')}`;
+  const lv = s.zPath ? `${s.legs}. Entry ${s.zEntry.toFixed(2)}, exit |${s.zExit ?? 0}|, stop |${s.zStop ?? 3.5}|.` : `${s.type === 'limit' ? 'Limit' : 'Entry'} ${fmtP(s.sym, s.entry)}, stop ${fmtP(s.sym, s.stop)}, TP1 ${fmtP(s.sym, s.tp1)}, TP2 ${fmtP(s.sym, s.tp2)}.`;
+  return `${s.vp ? 'VP CALL: ' : s.sc ? 'SHOT CALLER: ' : ''}${s.sym} ${s.dir.toUpperCase()} - ${d.name}${s.grade ? ' (' + s.grade + ')' : ''} - ${pct(s.conf)} - ${when(s.t)} NY\n${lv}\n${s.why.join('; ')}`;
 }
 
 // ---------- alerts ----------
@@ -337,16 +374,16 @@ const vpChime = () => tone([[784, 0, 0.18], [988, 0.18, 0.18], [1318, 0.36, 0.5]
 const blip = dir => tone(dir === 'long' ? [[660, 0, 0.12], [880, 0.14, 0.14]] : [[660, 0, 0.12], [440, 0.14, 0.14]]);
 function toast(msg, vp, id) { const t = $('#toast'); t.textContent = msg; t.className = 'toast show' + (vp ? ' vp' : ''); t.dataset.sig = id || ''; clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 6000); }
 function push(s) {
-  const d = deskById[s.desk], title = `${s.vp ? 'VP CALL ' : ''}${s.sym} ${s.dir.toUpperCase()} ${Math.round(s.conf * 100)}% - ${d.name}`;
+  const d = deskById[s.desk], title = `${s.vp ? 'VP CALL ' : s.sc ? 'SHOT CALLER ' : ''}${s.sym} ${s.dir.toUpperCase()} ${Math.round(s.conf * 100)}% - ${d.name}`;
   if (settings.notify && 'Notification' in window && Notification.permission === 'granted') {
-    try { const n = new Notification(title, { body: planText(s).split('\n').slice(1).join('\n'), tag: s.id, requireInteraction: !!s.vp }); n.onclick = () => { window.focus(); go('ph'); openView({ type: 'sig', id: s.id }); }; } catch {}
+    try { const n = new Notification(title, { body: planText(s).split('\n').slice(1).join('\n'), tag: s.id, requireInteraction: !!s.vp }); n.onclick = () => { window.focus(); go(s.vp ? 'ph' : s.sc ? 'shot' : 'board'); openView({ type: 'sig', id: s.id }); }; } catch {}
   }
   if (settings.ntfy) fetch('https://ntfy.sh/' + encodeURIComponent(settings.ntfy), { method: 'POST', body: planText(s), headers: { Title: title.replace(/[^\x20-\x7e]/g, ''), Tags: s.vp ? 'star' : (s.dir === 'long' ? 'green_circle' : 'red_circle'), Priority: s.vp ? '5' : '3' } }).catch(() => {});
 }
 function celebrate(s) {
   const st = S.desk[s.desk]; st.alertUntil = Date.now() + 35e3; st.vp = !!s.vp; st.sig = s;
   const d = deskById[s.desk];
-  if (deskById[s.desk].floor === S.scene) chatterLine(d, `${s.sym} ${s.dir.toUpperCase()} fired at ${fmtP(s.sym, s.entry)}. ${pct(s.conf)} confidence, ${s.vp ? 'sending it up to Vivian.' : 'posting it to the board.'}`, s.vp ? 'vp' : 'fire');
+  if (deskById[s.desk].floor === S.scene) chatterLine(d, `${s.sym} ${s.dir.toUpperCase()} fired at ${fmtP(s.sym, s.entry)}. ${pct(s.conf)} confidence, ${s.vp ? 'sending it up to Vivian.' : s.sc ? 'Dominic is calling it.' : 'posting it to the board.'}`, s.vp || s.sc ? 'vp' : 'fire');
 }
 function handleNew() {
   const fresh = [];
@@ -362,14 +399,15 @@ function handleNew() {
   store.set('seen', [...S.seen].slice(-4000));
   if (!fresh.length) return;
   fresh.forEach(s => { S.fresh.add(s.id); celebrate(s); });
-  const vps = fresh.filter(s => s.vp);
+  const vps = fresh.filter(s => s.vp || s.sc);
   const top = vps[0] || fresh[0];
   if (vps.length) { $('.vpbtn').classList.remove('ping'); void $('.vpbtn').offsetWidth; $('.vpbtn').classList.add('ping'); }
-  toast(vps.length ? `VP: take ${top.sym} ${top.dir} at ${fmtP(top.sym, top.entry)} (${pct(top.conf)})` : `${fresh.length > 1 ? fresh.length + ' setups posted. ' : ''}${top.sym} ${top.dir} from ${deskById[top.desk].analyst}, ${pct(top.conf)} (VP passed)`, !!vps.length, top.id);
+  toast(vps.length ? `${top.vp ? 'VP' : 'Shot Caller'}: take ${top.sym} ${top.dir} at ${fmtP(top.sym, top.entry)} (${pct(top.conf)})` : `${fresh.length > 1 ? fresh.length + ' setups posted. ' : ''}${top.sym} ${top.dir} from ${deskById[top.desk].analyst}, ${pct(top.conf)} (VP passed)`, !!vps.length, top.id);
   const unseen = S.sigs.filter(s => s.vp && S.fresh.has(s.id)).length;
   document.title = unseen ? `(${unseen}) VP call · Quant Office` : 'Quant Office · futures trading tower';
   if (!S.alertsOn) return;
-  const eligible = fresh.filter(s => !settings.muted.includes(s.desk) && settings.alertSyms.includes(s.sym) && (settings.notifyLevel === 'all' || s.vp));
+  const fo = settings.focusOnly && F.focusActive();
+  const eligible = fresh.filter(s => !settings.muted.includes(s.desk) && (fo ? F.onFocus(s) : settings.alertSyms.includes(s.sym)) && (settings.notifyLevel === 'all' || s.vp || (settings.notifyLevel === 'vpsc' && s.sc)));
   if (vps.some(s => eligible.includes(s))) vpChime(); else if (eligible.length) blip(eligible[0].dir);
   eligible.slice(0, 5).forEach(push);
 }
@@ -387,7 +425,7 @@ async function refresh() {
   const ctxs = {};
   for (const [sym, v] of Object.entries(res.data)) if (v.b.length > 60) ctxs[sym] = makeCtx(sym, v.b, v.d, settings);
   S.ctxs = ctxs;
-  S.sigs = scoreAll(runDesks(ctxs, settings));
+  S.sigs = shotCalls(scoreAll(runDesks(ctxs, settings)));
   S.stats = deskStats(S.sigs);
   S.prox = computeProx(ctxs, settings);
   S.loading = false; S.updated = Date.now();
@@ -406,7 +444,11 @@ function badges() {
   const set = (go, n) => { const b = $(`.elev-panel [data-go=${go}]`); if (!b) return; b.querySelector('.bd')?.remove(); if (n) b.insertAdjacentHTML('beforeend', `<span class="bd">${n}</span>`); };
   const fresh = [...S.fresh].map(id => S.sigs.find(s => s.id === id)).filter(Boolean);
   set('ph', fresh.filter(s => s.vp).length); set('board', fresh.length);
-  set('quant', fresh.filter(s => deskById[s.desk].floor === 'quant').length); set('ict', fresh.filter(s => deskById[s.desk].floor === 'ict').length);
+  for (const f of DESK_FLOORS) set(f, fresh.filter(s => deskById[s.desk].floor === f).length);
+  set('shot', fresh.filter(s => s.sc).length);
+  const fb = $('#focusBar'), ft = F.focusText();
+  fb.hidden = !ft; if (ft) fb.innerHTML = `<b>SESSION FOCUS</b> ${esc(ft)}`;
+  document.body.classList.toggle('has-focus', !!ft);
   $$('.elev-panel button').forEach(b => b.classList.toggle('here', b.dataset.go === S.scene));
 }
 
@@ -415,9 +457,14 @@ function renderScene() {
   document.body.dataset.scene = S.scene;
   if (S.scene === 'street') renderStreet();
   else if (S.scene === 'lobby') renderLobby();
-  else if (S.scene === 'quant' || S.scene === 'ict') { if (S.built !== S.scene) { buildFloor(S.scene); S.built = S.scene; } else updateFloor(false); }
+  else if (isDeskFloor(S.scene)) { if (S.built !== S.scene) { buildFloor(S.scene); S.built = S.scene; } else updateFloor(false); }
   else if (S.scene === 'board') renderBoard();
   else if (S.scene === 'ph') renderVP();
+  else if (S.scene === 'shot') F.renderShot();
+  else if (S.scene === 'ceo') F.renderCeo();
+  else if (S.scene === 'log') F.renderLog();
+  else if (S.scene === 'dir') F.renderDir();
+  else if (S.scene === 'garage') F.renderGarage();
   if (S.view) openView(S.view, true);
   badges(); tick();
 }
@@ -429,12 +476,12 @@ async function go(id, instant) {
   if (instant || (!inside && id !== 'lobby' && S.scene !== 'street') || (S.scene === 'street' && id === 'street')) { S.scene = id; renderScene(); scrollTo(0, 0); return; }
   moving = true;
   const el = $('#elevator'), num = $('#elevNum'), arrow = $('#elevArrow');
-  const from = Math.max(0, LEVEL[S.scene]), to = Math.max(0, LEVEL[id]);
+  const from = ORDER.indexOf(S.scene === 'street' ? 'lobby' : S.scene), to = ORDER.indexOf(id);
   arrow.textContent = to >= from ? '▲' : '▼'; num.textContent = LABEL[S.scene] || 'G';
   el.classList.add('run'); await new Promise(r => setTimeout(r, 30)); el.classList.add('closed');
   await new Promise(r => setTimeout(r, 560));
-  const steps = Math.abs(to - from), order = ['lobby', 'quant', 'ict', 'board', 'ph'];
-  for (let k = 1; k <= steps; k++) { await new Promise(r => setTimeout(r, 260)); num.textContent = LABEL[order[from + (to > from ? k : -k)]]; }
+  const steps = Math.abs(to - from), per = Math.max(110, Math.min(260, 1400 / Math.max(1, steps)));
+  for (let k = 1; k <= steps; k++) { await new Promise(r => setTimeout(r, per)); num.textContent = LABEL[ORDER[from + (to > from ? k : -k)]]; }
   S.scene = id; renderScene(); scrollTo(0, 0);
   await new Promise(r => setTimeout(r, 200)); ding();
   el.classList.remove('closed'); await new Promise(r => setTimeout(r, 600)); el.classList.remove('run');
@@ -446,7 +493,7 @@ let lastT = performance.now(), lastDraw = 0;
 function frame(t) {
   const dt = Math.min(100, t - lastT); lastT = t;
   moveTickers(dt);
-  if ((S.scene === 'quant' || S.scene === 'ict') && t - lastDraw > 40 && !document.hidden) {
+  if (isDeskFloor(S.scene) && S.floorView === 'office' && t - lastDraw > 40 && !document.hidden) {
     lastDraw = t;
     for (const el of $$('#desks .ws')) {
       const id = el.dataset.desk, st = S.desk[id], sym = focusSym(id);
@@ -460,7 +507,7 @@ function frame(t) {
 // ---------- settings ----------
 function openSettings() {
   const f = $('#setForm');
-  f.mode.value = settings.mode; f.notifyLevel.value = settings.notifyLevel; f.sound.checked = settings.sound; f.notify.checked = settings.notify; f.ntfy.value = settings.ntfy;
+  f.mode.value = settings.mode; f.notifyLevel.value = settings.notifyLevel; f.sound.checked = settings.sound; f.notify.checked = settings.notify; f.ntfy.value = settings.ntfy; f.focusOnly.checked = settings.focusOnly;
   const chips = (name, list) => INSTRUMENTS.map(i => `<label><input type="checkbox" name="${name}" value="${i.sym}" ${list.includes(i.sym) ? 'checked' : ''}> ${i.sym} <small class="sub">${esc(i.name)}</small></label>`).join('');
   $('#setInstr').innerHTML = chips('in', settings.instruments); $('#setAlertSym').innerHTML = chips('as', settings.alertSyms);
   $('#setSess').innerHTML = settings.sessions.map(s => `<div class="sess-row"><b>${esc(s.name)}</b><label>Window start<input type="time" name="${s.id}-start" value="${esc(s.start)}"></label><label>Window end<input type="time" name="${s.id}-end" value="${esc(s.end)}"></label><label>Range open<input type="time" name="${s.id}-open" value="${esc(s.open)}"></label></div>`).join('') + '<button class="btn ghost" type="button" id="resetSess">Reset to defaults</button>';
@@ -469,7 +516,7 @@ function openSettings() {
 }
 function saveSettings() {
   const f = $('#setForm'), before = JSON.stringify([settings.mode, settings.instruments, settings.sessions]);
-  Object.assign(settings, { mode: f.mode.value, notifyLevel: f.notifyLevel.value, sound: f.sound.checked, notify: f.notify.checked, ntfy: f.ntfy.value.trim().replace(/[^\w-]/g, '') });
+  Object.assign(settings, { mode: f.mode.value, notifyLevel: f.notifyLevel.value, sound: f.sound.checked, notify: f.notify.checked, ntfy: f.ntfy.value.trim().replace(/[^\w-]/g, ''), focusOnly: f.focusOnly.checked });
   settings.instruments = $$('#setForm [name=in]:checked').map(x => x.value);
   settings.alertSyms = $$('#setForm [name=as]:checked').map(x => x.value);
   settings.muted = $$('#setForm [name=mute]:checked').map(x => x.value);
@@ -484,6 +531,7 @@ async function unlockAudio() { try { actx = actx || new (window.AudioContext || 
 
 // ---------- events ----------
 document.addEventListener('click', e => {
+  const vb = e.target.closest('[data-view]'); if (vb) { setFloorView(vb.dataset.view); updateFloor(false); return; }
   const t = e.target.closest('[data-go],[data-desk],[data-sig],[data-close],[data-copy],[data-open-desk],[data-bf],#toast');
   if (!t) return;
   unlockAudio();
@@ -502,7 +550,7 @@ document.addEventListener('keydown', e => {
 });
 $('#bellBtn').addEventListener('click', async () => {
   S.alertsOn = !S.alertsOn; store.set('alertsOn', S.alertsOn);
-  if (S.alertsOn) { await unlockAudio(); if (settings.notify && 'Notification' in window && Notification.permission === 'default') await Notification.requestPermission().catch(() => {}); vpChime(); toast(`Alerts on: ${settings.notifyLevel === 'vp' ? 'VP calls' : 'every setup'} for ${settings.alertSyms.join(', ')}. Keep this tab open.`); }
+  if (S.alertsOn) { await unlockAudio(); if (settings.notify && 'Notification' in window && Notification.permission === 'default') await Notification.requestPermission().catch(() => {}); vpChime(); toast(`Alerts on: ${settings.notifyLevel === 'vp' ? 'VP calls' : settings.notifyLevel === 'vpsc' ? 'VP and Shot Caller calls' : 'every setup'} for ${settings.focusOnly && F.focusActive() ? 'the session focus' : settings.alertSyms.join(', ')}. Keep this tab open.`); }
   else toast('Alerts off');
   bell();
 });
@@ -524,6 +572,12 @@ $('#testAlert').addEventListener('click', async () => {
 });
 window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (SCENES.includes(h) && h !== S.scene) go(h); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.updated && Date.now() - S.updated > 40e3) refresh(); });
+
+// ---------- v3 floors ----------
+function celebrateCar(name) { vpChime(); toast(`Milestone unlocked: ${name}!`, true); document.body.classList.add('confetti'); setTimeout(() => document.body.classList.remove('confetti'), 4000); }
+F.initFloors({ S, settings, store, go, toast, fmtP, when, status, symsOn, validity, planLine, celebrateCar,
+  onFocus: () => { badges(); S.built = null; }, onJournal: () => badges() });
+F.logEvents(); F.ceoEvents(); F.garageEvents(); F.dirEvents();
 
 // ---------- boot ----------
 document.body.insertAdjacentHTML('beforeend', '<div class="loading-veil"><div style="text-align:center"><b style="font:800 34px \'Big Shoulders Display\';color:var(--gold);letter-spacing:2px">QUANT OFFICE</b><div style="color:var(--ink-2)">Opening the building and loading the tape…</div><div class="bar"><i id="veilBar"></i></div></div></div>');

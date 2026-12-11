@@ -4,6 +4,7 @@ import { ema, sma, stdev, atr, rsi, adx, highest, lowest, vwap, resample, lastKn
 import { ny, toMin, inWin, tradingDay } from './time.js';
 import { PAIRS, DESKS } from './config.js';
 import { prep, REF } from './ict.js';
+import { oxfordSeries, vrSeries, jumpStats, ouSeries, intramomState } from './math.js';
 
 const clamp = x => Math.max(0, Math.min(1, isFinite(x) ? x : 0));
 const fx = (v, d = 1) => (isFinite(v) ? Number(v).toFixed(d) : '—');
@@ -51,6 +52,43 @@ function one(desk, c, all, settings) {
       const e = R.map(([x, y]) => x - al - be * y), mu = e.reduce((s, v) => s + v, 0) / W, sd = Math.sqrt(e.reduce((s, v) => s + (v - mu) ** 2, 0) / W) || 1;
       const z = (e[W - 1] - mu) / sd;
       return { p: clamp(Math.abs(z) / 2), side: z > 0 ? 'short' : 'long', note: `spread z ${fx(z, 2)} vs ${pr[1]}, trigger at ±2` };
+    }
+    case 'oxford': {
+      const { comp, brk } = oxfordSeries(b), v = comp[L];
+      if (!isFinite(v)) return { p: 0, note: 'warming up the MACD blend' };
+      const fresh = L - brk[L] <= 6;
+      return { p: clamp(Math.abs(v) / 0.5) * (fresh ? 0.5 : 1) * (Math.abs(v) >= 0.5 ? 0.85 : 1), side: v > 0 ? 'long' : 'short', note: `trend blend ${fx(v, 2)}, trigger ±0.5${fresh ? ', changepoint just fired' : ''}` };
+    }
+    case 'vratio': {
+      const { vr, z } = vrSeries(b.slice(-200)), n = Math.min(199, L), zz = z[n];
+      const cl = b.map(x => x.c), m = sma(cl, 20)[L], s = stdev(cl, 20)[L], zs = (px - m) / s;
+      if (!isFinite(zz)) return { p: 0, note: 'estimating the variance ratio' };
+      const reg = zz < -2 ? 'reverting' : zz > 2 ? 'trending' : 'random walk';
+      const p = reg === 'random walk' ? clamp(Math.abs(zz) / 2) * 0.5 : clamp(Math.abs(zs) / 2);
+      return { p, side: reg === 'reverting' ? (zs < 0 ? 'long' : 'short') : reg === 'trending' ? (zs > 0 ? 'long' : 'short') : '', note: `VR(4) ${fx(vr[n], 2)} (z ${fx(zz)}), ${reg}` };
+    }
+    case 'intramom': {
+      const st = intramomState(c, L), m = ny(b[L].t).min, to = (15 * 60 + 25 - m + 1440) % 1440;
+      if (st.r1 == null) return { p: 0.05, note: `waiting for the 10:00 read, trade at 15:30` };
+      const ratio = st.atrPct ? Math.abs(st.r1) / (0.3 * st.atrPct) : 0;
+      return { p: clamp(Math.min(1, ratio) * (to < 120 ? 1 - to / 240 : 0.4)), side: st.r1 > 0 ? 'long' : 'short', note: `morning move ${fx(st.r1 * 100, 2)}% (${fx(ratio, 1)}× filter), 15:30 in ${Math.floor(to / 60)}h ${to % 60}m` };
+    }
+    case 'jumps': {
+      const Ls = jumpStats(b.slice(-200)), n = Ls.length - 1;
+      let mx = 0; for (let i = n - 6; i <= n; i++) if (Math.abs(Ls[i]) > Math.abs(mx)) mx = Ls[i];
+      return { p: clamp(Math.abs(mx) / 4.6), side: mx > 0 ? 'long' : mx < 0 ? 'short' : '', note: `largest jump stat in 30 min ${fx(mx, 1)}, threshold 4.6` };
+    }
+    case 'ou': {
+      const pr = PAIRS.find(([x]) => x === c.sym);
+      if (!pr || !all[pr[1]]) return { p: 0, note: 'no pair for this market' };
+      const A = { b: b.slice(-200) }, B = { b: all[pr[1]].b.slice(-260) }, { s, hl } = ouSeries(A, B), k = s.length - 1;
+      if (!isFinite(s[k])) return { p: 0.05, note: `no mean reversion vs ${pr[1]} right now` };
+      return { p: clamp(Math.abs(s[k]) / 1.25) * (hl[k] < 30 ? 1 : 0.5), side: s[k] > 0 ? 'short' : 'long', note: `s-score ${fx(s[k], 2)} vs ${pr[1]}, half-life ${fx(hl[k], 0)} bars` };
+    }
+    case 'react': {
+      const r = b.slice(-250).map((x, i, a) => (i ? Math.log(x.c / a[i - 1].c) : 0)), sd = Math.sqrt(r.reduce((s, v) => s + v * v, 0) / r.length) * Math.sqrt(12);
+      const m = Math.log(px / b[L - 12].c) / sd;
+      return { p: clamp(Math.abs(m) / 2), side: m > 0 ? 'long' : 'short', note: `1-hour move ${fx(m, 1)}σ, trigger at 2σ` };
     }
     case 'sweep': case 'aplus': {
       const I = prep(c), pools = I.pools(L);

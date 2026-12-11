@@ -24,6 +24,7 @@ export const DEFAULT_SESSIONS = [
 
 export const FLOORS = [
   { id: 'quant', name: 'Quant floor', short: 'Floor 1', blurb: 'Systematic desks from the quant strategy guide: trend, momentum, mean reversion, VWAP, opening range and stat-arb.' },
+  { id: 'lab', name: 'Quant research lab', short: 'Floor 4', blurb: 'Math-model desks built from published research: Oxford-Man trend signals, the Wharton variance-ratio test, intraday momentum (JFE), Princeton jump tests, NYU Ornstein-Uhlenbeck stat-arb, and Hong–Stein under/overreaction.' },
   { id: 'ict', name: 'ICT / SMC floor', short: 'Floor 2', blurb: 'Smart-money desks from the ICT & SMC playbook: liquidity, structure, fair value gaps, Silver Bullet, SMT and the A+ model.' },
 ];
 
@@ -47,6 +48,25 @@ export const DESKS = [
   { id: 'pairs', floor: 'quant', name: 'Stat-arb pairs', analyst: 'Kenji', hue: 230,
     rule: 'Rolling 120-bar hedge ratio on log prices (NQ/ES, ES/YM, GC/SI, RTY/ES). Enter when the spread z-score crosses ±2, exit at 0, stop at ±3.5.',
     source: 'Guide §4b, cointegration pairs trading' },
+  // ---------- Floor 4: quant research lab (math models from published research) ----------
+  { id: 'oxford', floor: 'lab', name: 'Oxford-Man trend', analyst: 'Theo', hue: 210,
+    rule: 'Blend of three volatility-normalised MACD signals (8/24, 16/48, 32/96 bars) as in the Oxford-Man deep-momentum papers. Enter when the blend crosses ±0.5; skip if a CUSUM changepoint fired in the last 6 bars (slow momentum, fast reversion). Stop 1.5 × ATR.',
+    source: 'Lim, Zohren & Roberts (2019), Oxford-Man Institute; Wood, Roberts & Zohren (2021), "Slow Momentum with Fast Reversion"', url: 'https://arxiv.org/abs/1904.04912' },
+  { id: 'vratio', floor: 'lab', name: 'Variance-ratio regime', analyst: 'Grace', hue: 120,
+    rule: 'Lo–MacKinlay variance ratio VR(4) on the last 120 five-minute returns. VR significantly below 1 (z < −2): fade 2σ stretches from the 20-bar mean. Significantly above 1 (z > 2): follow 20-bar breakouts.',
+    source: 'Lo & MacKinlay (1988), Review of Financial Studies; Wharton (UPenn) Rodney L. White Center working paper', url: 'https://ideas.repec.org/a/oup/rfinst/v1y1988i1p41-66.html' },
+  { id: 'intramom', floor: 'lab', name: 'Intraday momentum', analyst: 'Sam', hue: 20,
+    rule: 'The return from the prior 16:00 settle to 10:00 New York predicts the 15:30–16:00 return. At 15:30, trade in the direction of the morning move when it is larger than 0.3 × the daily ATR. Exit by 16:00.',
+    source: 'Gao, Han, Li & Zhou (2018), "Market Intraday Momentum", Journal of Financial Economics; covered by the Alpha Architect newsletter', url: 'https://econpapers.repec.org/RePEc:eee:jfinec:v:129:y:2018:i:2:p:394-414', windows: [['15:30', '16:00']] },
+  { id: 'jumps', floor: 'lab', name: 'Jump detector', analyst: 'Nadia', hue: 330,
+    rule: 'Lee–Mykland statistic: each 5-min return divided by bipower-variation volatility over the last 78 bars. A |L| above 4.6 is a jump. Because jumps cluster, trade continuation only if the next bar closes beyond the jump bar.',
+    source: 'Aït-Sahalia & Jacod (2009), "Testing for Jumps in a Discretely Observed Process", Annals of Statistics (Princeton); Lee & Mykland (2008), Review of Financial Studies', url: 'https://arxiv.org/abs/0903.0226' },
+  { id: 'ou', floor: 'lab', name: 'OU s-score stat-arb', analyst: 'Leo', hue: 260,
+    rule: 'Fit an Ornstein–Uhlenbeck process to the 60-bar spread residual of each pair (NQ/ES, ES/YM, GC/SI, RTY/ES). Trade only when the half-life is under 30 bars. Enter at s-score ±1.25, exit at ±0.5, stop at ±2.5.',
+    source: 'Avellaneda & Lee (2010), "Statistical Arbitrage in the US Equities Market", Quantitative Finance (NYU Courant)', url: 'https://math.nyu.edu/~avellane/AvellanedaLeeStatArb071008.pdf' },
+  { id: 'react', floor: 'lab', name: 'Under/overreaction', analyst: 'Iris', hue: 170,
+    rule: 'A 1-hour move larger than 2σ of hourly returns is news being absorbed slowly: buy the first pullback to its 38.2% retracement within two hours (underreaction). Size is scaled by target ÷ realised volatility.',
+    source: 'Hong & Stein (1999), "A Unified Theory of Underreaction, Momentum Trading and Overreaction", Journal of Finance (Harvard / Princeton authors); sizing from Moreira & Muir (2017), "Volatility-Managed Portfolios"', url: 'https://www.nber.org/papers/w6324' },
   // ---------- Floor 2: ICT / SMC ----------
   { id: 'sweep', floor: 'ict', name: 'Liquidity sweeps', analyst: 'Dana', hue: 45,
     rule: 'Price trades through a marked pool (PDH/PDL, Asia and London highs and lows) and a body closes back inside within three candles: turtle soup.',

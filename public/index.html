@@ -24,6 +24,7 @@
     <button class="btn ghost" id="setBtn" aria-label="Settings">Settings</button>
   </div>
 </header>
+<button class="focus-bar" id="focusBar" data-go="ceo" hidden></button>
 
 <main id="stage">
   <!-- STREET -->
@@ -31,9 +32,9 @@
     <div id="cityWrap"></div>
     <div class="street-card">
       <h1>Quant Office</h1>
-      <p>Twelve analysts on two floors scan futures through the Asia, London and New York opens. A VP on the top floor calls only the setups scoring 60% confidence or more.</p>
+      <p>Eighteen analysts on three floors scan futures through the Asia, London and New York opens. A VP calls only 60%+ setups, a Shot Caller works NQ and ES, the CEO sets each session's focus and Quinn reviews every trade you log.</p>
       <div class="street-stats" id="streetStats"></div>
-      <div class="street-cta"><button class="btn primary big" data-go="lobby">Enter the building</button><button class="btn big ghost" data-go="ph">Straight to the VP</button></div>
+      <div class="street-cta"><button class="btn primary big" data-go="lobby">Enter the building</button><button class="btn big ghost" data-go="ph">Straight to the VP</button><button class="btn big ghost" data-go="dir">Directory</button></div>
     </div>
   </section>
 
@@ -54,12 +55,14 @@
   <section class="scene floor" id="floor" aria-label="Office floor">
     <div class="floor-top">
       <div class="floor-title"><span class="floor-num" id="floorNum">1</span><div><h2 id="floorName">Quant floor</h2><p id="floorBlurb"></p></div></div>
-      <div class="led" id="floorLed"></div>
+      <div class="floor-tools"><div class="seg" id="viewSeg"><button data-view="office" aria-pressed="true">Office</button><button data-view="plan" aria-pressed="false">Overhead</button></div><div class="led" id="floorLed"></div></div>
     </div>
     <div class="office">
+      <div class="ceiling"><i></i><i></i><i></i><i></i></div>
       <div class="wall" id="wall"></div>
       <div class="wall-clock"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18"/><line id="hh" x1="20" y1="20" x2="20" y2="10"/><line id="mh" x1="20" y1="20" x2="20" y2="6"/></svg></div>
       <div class="desks" id="desks"></div>
+      <div class="plan" id="plan" hidden></div>
     </div>
     <div class="floor-bottom">
       <section class="forming"><h3>Setups forming on this floor</h3><ol id="forming"></ol></section>
@@ -71,7 +74,7 @@
   <section class="scene board" id="board" aria-label="Trade board">
     <div class="floor-top">
       <div class="floor-title"><span class="floor-num">3</span><div><h2>Trade board</h2><p>Every setup from every desk is posted here the moment it fires, with the confidence the VP gave it.</p></div></div>
-      <div class="seg" id="boardFilter"><button data-bf="all" aria-pressed="true">All setups</button><button data-bf="vp" aria-pressed="false">VP calls</button><button data-bf="quant" aria-pressed="false">Quant</button><button data-bf="ict" aria-pressed="false">ICT / SMC</button></div>
+      <div class="seg" id="boardFilter"><button data-bf="all" aria-pressed="true">All setups</button><button data-bf="vp" aria-pressed="false">VP calls</button><button data-bf="quant" aria-pressed="false">Quant</button><button data-bf="ict" aria-pressed="false">ICT / SMC</button><button data-bf="lab" aria-pressed="false">Research lab</button><button data-bf="sc" aria-pressed="false">Shot Caller</button><button data-bf="focus" aria-pressed="false">On focus</button></div>
     </div>
     <div class="board-grid">
       <section class="wallboard"><ol class="tiles" id="tiles"></ol></section>
@@ -97,12 +100,96 @@
       <h3>VP record, last 5 days</h3><div class="vp-record" id="vpRecord"></div></section>
     </div>
   </section>
+  <!-- SHOT CALLER (7) -->
+  <section class="scene vp sc" id="shot" aria-label="Shot Caller office">
+    <div class="floor-top"><div class="floor-title"><span class="floor-num">7</span><div><h2>Shot Caller</h2><p>Dominic trades only NQ and ES, and only off the quant floor and the research lab. He calls a setup at 55%+ confidence when no other quant desk points the other way, and his gauges show where the quant desks lean right now.</p></div></div></div>
+    <div class="vp-office">
+      <div class="vp-window" id="scWindow"></div>
+      <div class="vp-desk-wrap">
+        <div class="bubble vp-bubble" id="scBubble">Reading the quant desks…</div>
+        <div class="vp-person" id="scPerson"></div>
+        <div class="vp-desk"><span class="nameplate">Dominic · Shot Caller</span></div>
+        <div class="vp-screens gauges" id="scScreens"></div>
+      </div>
+    </div>
+    <div class="vp-panels">
+      <section class="vp-calls"><h2>Shot Caller calls</h2><p class="sub">NQ and ES only, quant and lab desks only. These are estimates, not guarantees.</p><ol id="scCalls"></ol></section>
+      <section class="vp-review"><h3>What the quant desks see on NQ and ES</h3><div id="scDesks"></div><h3>Shot Caller record, last 5 days</h3><div class="vp-record" id="scRecord"></div></section>
+    </div>
+  </section>
+
+  <!-- CEO (6) -->
+  <section class="scene ceo" id="ceo" aria-label="CEO office">
+    <div class="floor-top"><div class="floor-title"><span class="floor-num">6</span><div><h2>CEO office</h2><p>Harper meets you before each session to set one focus, and after it to debrief. The focus becomes the priority for every floor: desks, the VP, the Shot Caller and your alerts.</p></div></div><div class="focus-card" id="ceoFocus"></div></div>
+    <div class="ceo-grid">
+      <div class="ceo-room"><div class="vp-window" id="ceoWindow"></div><div class="ceo-art"><div class="vp-person" id="ceoPerson"></div><div class="vp-desk ceo-desk"><span class="nameplate">Harper · CEO</span></div></div></div>
+      <section class="ceo-chat"><ol id="ceoLog" aria-live="polite"></ol><div class="quick" id="ceoQuick"></div>
+        <form id="ceoForm" autocomplete="off"><input name="q" placeholder="Talk to Harper: plan, debrief, stats, or log a trade" maxlength="400"><button class="btn primary">Send</button></form></section>
+    </div>
+    <section class="ceo-hist"><h3>Past debriefs</h3><ol id="ceoHist"></ol></section>
+  </section>
+
+  <!-- TRADE LOG (5) -->
+  <section class="scene tl" id="log" aria-label="Trade log">
+    <div class="floor-top"><div class="floor-title"><span class="floor-num">5</span><div><h2>Trade log</h2><p>The most important floor. Quinn logs every trade you take, matches it to the desk setups, and walks you through what you did right and wrong. Everything stays in this browser; export it to back it up.</p></div></div>
+      <div class="toolbar"><button class="btn ghost" data-tl="export">Export journal</button><button class="btn ghost" data-tl="import">Import</button><input type="file" id="importFile" accept="application/json" hidden></div></div>
+    <div class="tl-grid">
+      <aside class="tl-left">
+        <div class="reviewer"><div class="tl-person" id="tlPerson"></div><div class="bubble tl-bubble" id="tlBubble"></div></div>
+        <form id="quickLog" class="quicklog" autocomplete="off"><input name="q" placeholder="long 2 MNQ 25800 stop 25780 target 25840 exit 25835" aria-label="Tell Quinn about a trade"><button class="btn primary">Log</button></form>
+        <details id="tlFull"><summary>Full trade form</summary>
+          <form id="tradeForm" class="tform"><input type="hidden" name="id">
+            <label>Entry time<input type="datetime-local" name="when" required></label>
+            <label>Market<select name="sym"></select></label>
+            <label class="ck"><input type="checkbox" name="micro"> Micro contract</label>
+            <label>Side<select name="dir"><option value="long">Long</option><option value="short">Short</option></select></label>
+            <label>Contracts<input type="number" name="qty" min="1" step="1" value="1"></label>
+            <label>Entry<input type="number" name="entry" step="any" required></label>
+            <label>Stop<input type="number" name="stop" step="any"></label>
+            <label>Target<input type="number" name="target" step="any"></label>
+            <label>Exit (blank if open)<input type="number" name="exit" step="any"></label>
+            <label>Exit time<input type="datetime-local" name="exitWhen"></label>
+            <label class="wide">Setup you followed<select name="setup"></select></label>
+            <fieldset class="wide"><legend>How you felt</legend><div class="chips" id="tlEmos"></div></fieldset>
+            <label class="wide">Notes<textarea name="notes" rows="2" maxlength="500"></textarea></label>
+            <button class="btn primary wide" id="tradeSubmit">Log trade</button>
+          </form></details>
+        <details><summary>Your rules</summary><form id="rulesForm" class="tform">
+          <label>Max risk per trade $<input type="number" name="risk" min="10" step="10"></label><label>Daily loss limit $<input type="number" name="dailyLoss" min="50" step="50"></label>
+          <label>Max trades a day<input type="number" name="maxTrades" min="1" step="1"></label><label>Minimum reward (R)<input type="number" name="minRR" min="0.5" step="0.1"></label></form></details>
+      </aside>
+      <div class="tl-main">
+        <div class="tl-stats" id="tlStats"></div>
+        <div class="tl-curve" id="tlCurve"></div>
+        <div class="tl-review" id="tlReview"></div>
+        <h3>All trades</h3>
+        <div class="scroll"><table class="tl-table"><thead><tr><th>Time (NY)</th><th>Market</th><th>Side</th><th class="n">Entry</th><th class="n">Exit</th><th class="n">P&amp;L</th><th class="n">R</th><th>Review</th></tr></thead><tbody id="tlTrades"></tbody></table></div>
+        <div class="tl-mistakes" id="tlMistakes"></div>
+        <h3>Lessons</h3><ol class="lessons" id="tlLessons"></ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- DIRECTORY (B1) -->
+  <section class="scene dirs" id="dir" aria-label="Directory">
+    <div class="floor-top"><div class="floor-title"><span class="floor-num small">B1</span><div><h2>Directory</h2><p>Everything in the building in one place. Search setups, desks, your trades and journal notes, filter them, or jump to any floor.</p></div></div></div>
+    <div class="dir-search"><input id="dirQ" type="search" placeholder="Search: NQ short, Vivian, sweep, FOMO, Mustang…" aria-label="Search everything"><span id="dirCount"></span></div>
+    <div class="dir-filters" id="dirFilters"></div>
+    <div class="dir-body"><ol class="dir-results" id="dirResults"></ol><nav class="dir-map" id="dirMap" aria-label="Every floor"></nav></div>
+  </section>
+
+  <!-- GARAGE (P) -->
+  <section class="scene garage" id="garage" aria-label="Garage">
+    <div class="floor-top"><div class="floor-title"><span class="floor-num small">P</span><div><h2>Garage</h2><p>Your milestone journal. The TLX is where we start. Pass the eval and the Mustang unlocks. Reach $5,000 in payouts and the M2 Competition is yours.</p></div></div></div>
+    <div class="bays" id="bays"></div>
+    <div class="ga-grid"><section id="gaProgress"></section><section id="gaJournal"></section></div>
+  </section>
 </main>
 
 <!-- elevator -->
 <div class="elevator" id="elevator" aria-hidden="true"><div class="door l"></div><div class="door r"></div><div class="elev-ind"><span id="elevArrow">▲</span><b id="elevNum">G</b></div></div>
 <nav class="elev-panel" id="elevPanel" aria-label="Elevator">
-  <button data-go="ph">PH</button><button data-go="board">3</button><button data-go="ict">2</button><button data-go="quant">1</button><button data-go="lobby">G</button><button data-go="street" title="Exit to the street">⏏</button>
+  <button data-go="ph" title="VP office">PH</button><button data-go="shot" title="Shot Caller">7</button><button data-go="ceo" title="CEO office">6</button><button data-go="log" title="Trade log">5</button><button data-go="lab" title="Research lab">4</button><button data-go="board" title="Trade board">3</button><button data-go="ict" title="ICT / SMC floor">2</button><button data-go="quant" title="Quant floor">1</button><button data-go="lobby" title="Lobby">G</button><button data-go="dir" title="Directory">B1</button><button data-go="garage" title="Garage">P</button><button data-go="street" title="Exit to the street">⏏</button>
 </nav>
 
 <footer class="foot">Education and research only, not financial advice. No system can guarantee a profitable trade. Free Yahoo futures data runs about 10 minutes behind CME; confirm on your broker's real-time chart before acting. Confidence and win rates come from replaying each desk's rules on the last five days of bars, before costs.</footer>
@@ -117,6 +204,7 @@
     <h2>Settings</h2>
     <fieldset><legend>Notify me about</legend>
       <label class="row"><input type="radio" name="notifyLevel" value="vp"> VP calls only (60%+ confidence)</label>
+      <label class="row"><input type="radio" name="notifyLevel" value="vpsc"> VP calls and Shot Caller calls (NQ and ES)</label>
       <label class="row"><input type="radio" name="notifyLevel" value="all"> Every setup from every desk</label>
     </fieldset>
     <fieldset><legend>How</legend>
@@ -127,6 +215,7 @@
         <small>Install ntfy on your phone and subscribe to the same topic. Anyone who knows the name can read it, so make it hard to guess.</small>
       </label>
     </fieldset>
+    <label class="row"><input type="checkbox" name="focusOnly"> While a CEO session focus is set, only alert for the focus</label>
     <fieldset><legend>Notify for these markets</legend><div class="chips" id="setAlertSym"></div></fieldset>
     <fieldset><legend>Markets the desks scan</legend><div class="chips" id="setInstr"></div></fieldset>
     <fieldset><legend>Session windows (New York time)</legend><div id="setSess"></div></fieldset>

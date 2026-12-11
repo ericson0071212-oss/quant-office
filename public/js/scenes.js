@@ -26,7 +26,7 @@ function skyline(y0, hMin, hMax, fill, winCol, count) {
   return s;
 }
 
-export const TOWER = { x: 560, w: 480, floors: { ph: [120, 162], 3: [724, 756], 2: [756, 788], 1: [788, 820] } };
+export const TOWER = { x: 560, w: 480, floors: { ph: [120, 162], 7: [610, 640], 6: [640, 670], 5: [670, 700], 4: [700, 730], 3: [730, 760], 2: [760, 790], 1: [790, 820] } };
 
 export function buildingSVG() {
   seed = 11;
@@ -36,14 +36,14 @@ export function buildingSVG() {
   // ordinary floors: window grid
   let wins = '';
   const cols = 14, cw = W / cols;
-  for (let y = 162; y < 700; y += 20) for (let c = 0; c < cols; c++) {
+  for (let y = 162; y < 582; y += 20) for (let c = 0; c < cols; c++) {
     const lit = rnd() < 0.28 * sky.lit + 0.05;
     wins += `<rect class="${lit && rnd() > 0.7 ? 'flick' : ''}" style="animation-delay:${(rnd() * 12).toFixed(1)}s" x="${(X + c * cw + 4).toFixed(1)}" y="${y + 4}" width="${(cw - 8).toFixed(1)}" height="12" fill="${lit ? (rnd() > 0.5 ? '#ffd98a' : '#cfe6ff') : 'rgba(10,20,40,.55)'}" opacity="${lit ? 0.85 : 1}"/>`;
   }
-  const band = (id, [a, b], label, sub) => {
+  const band = (id, [a, b], label, sub, fill = 'litWin', people = 7) => {
     let w = '', ppl = '';
-    for (let c = 0; c < cols; c++) w += `<rect x="${(X + c * cw + 3).toFixed(1)}" y="${a + 4}" width="${(cw - 6).toFixed(1)}" height="${b - a - 8}" fill="url(#litWin)"/>`;
-    for (let k = 0; k < 7; k++) {
+    for (let c = 0; c < cols; c++) w += `<rect x="${(X + c * cw + 3).toFixed(1)}" y="${a + 4}" width="${(cw - 6).toFixed(1)}" height="${b - a - 8}" fill="url(#${fill})"/>`;
+    for (let k = 0; k < people; k++) {
       const px = X + 20 + rnd() * (W - 60);
       ppl += `<g class="walker" style="animation-duration:${(8 + rnd() * 10).toFixed(1)}s;animation-delay:-${(rnd() * 10).toFixed(1)}s;--dx:${(rnd() * 160 - 80).toFixed(0)}px"><circle cx="${px.toFixed(0)}" cy="${b - 16}" r="3.4" fill="#2a1e1a" opacity=".75"/><rect x="${(px - 4).toFixed(0)}" y="${b - 13}" width="8" height="10" rx="3" fill="#2a1e1a" opacity=".75"/></g>`;
     }
@@ -72,7 +72,13 @@ export function buildingSVG() {
     <linearGradient id="phWin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3c4"/><stop offset="1" stop-color="#e8a948"/></linearGradient>
     <radialGradient id="lampGlow"><stop offset="0" stop-color="#ffd98a" stop-opacity=".55"/><stop offset="1" stop-color="#ffd98a" stop-opacity="0"/></radialGradient>
     <linearGradient id="beam" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff6c8" stop-opacity=".55"/><stop offset="1" stop-color="#fff6c8" stop-opacity="0"/></linearGradient>
-    <clipPath id="tickClip"><rect x="${X}" y="700" width="${W}" height="24"/></clipPath>
+    <clipPath id="tickClip"><rect x="${X}" y="586" width="${W}" height="24"/></clipPath>
+    <linearGradient id="execWin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6e7c8"/><stop offset="1" stop-color="#c89a5a"/></linearGradient>
+    <linearGradient id="labWin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d4f1ff"/><stop offset="1" stop-color="#7cc3e8"/></linearGradient>
+    <linearGradient id="logWin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e3ffe9"/><stop offset="1" stop-color="#8fd6a3"/></linearGradient>
+    <linearGradient id="scWin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd6c2"/><stop offset="1" stop-color="#e0704a"/></linearGradient>
+    <linearGradient id="sweep" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".13"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <clipPath id="towerClip"><rect x="${X}" y="120" width="${W}" height="700"/></clipPath>
   </defs>
   <rect width="1600" height="1000" fill="url(#sky)"/>
   <g opacity="${sky.stars}">${stars}</g>
@@ -97,11 +103,30 @@ export function buildingSVG() {
     <text x="${X + 10}" y="147" class="band-txt dark">PH · VP office</text><text x="${X + W - 10}" y="147" class="band-sub dark" text-anchor="end" id="phSub">calls 60%+ only</text>
   </g>
   <!-- LED ticker -->
-  <rect x="${X}" y="700" width="${W}" height="24" fill="#050608"/>
-  <g clip-path="url(#tickClip)"><g id="tickG"><text id="tickT" x="${X}" y="717" class="tick-txt"></text></g></g>
+  <rect x="${X}" y="586" width="${W}" height="24" fill="#050608"/>
+  <g clip-path="url(#tickClip)"><g id="tickG"><text id="tickT" x="${X}" y="603" class="tick-txt"></text></g></g>
+  ${band('shot', TOWER.floors[7], '7 · Shot Caller', 'NQ + ES, quant only', 'scWin', 2)}
+  ${band('ceo', TOWER.floors[6], '6 · CEO office', 'session focus', 'execWin', 2)}
+  ${band('log', TOWER.floors[5], '5 · Trade log', 'rights and wrongs', 'logWin', 3)}
+  ${band('lab', TOWER.floors[4], '4 · Research lab', '6 math desks', 'labWin')}
   ${band('board', TOWER.floors[3], '3 · Trade board', 'every setup posted')}
   ${band('ict', TOWER.floors[2], '2 · ICT / SMC floor', '6 desks')}
   ${band('quant', TOWER.floors[1], '1 · Quant floor', '6 desks')}
+  ${[610, 640, 670, 700, 730, 760, 790].map(y => `<rect x="${X}" y="${y - 1}" width="${W}" height="2" fill="#0a0f18"/>`).join('')}
+  <g clip-path="url(#towerClip)" pointer-events="none"><rect class="glass-sweep" x="${X - 300}" y="120" width="220" height="700" fill="url(#sweep)" transform="skewX(-12)"/></g>
+  ${Array.from({ length: 9 }, (_, k) => `<circle class="roof-light" style="animation-delay:${(k * 0.35).toFixed(2)}s" cx="${X + 96 + k * (W - 192) / 8}" cy="62" r="2.6" fill="#ffe08a"/>`).join('')}
+  <!-- B1 stairs and P garage at street level -->
+  <g class="fband" data-go="dir" tabindex="0" role="button" aria-label="Go down to the B1 directory">
+    <rect x="${X - 150}" y="846" width="128" height="44" rx="4" fill="#10151d" stroke="#3a4760"/><path d="M${X - 140} 890 h20 v-8 h20 v-8 h20 v-8 h20" stroke="#5b6880" stroke-width="3" fill="none"/>
+    <rect x="${X - 92}" y="852" width="64" height="22" rx="4" fill="#5b8cff"/><text x="${X - 60}" y="868" text-anchor="middle" class="sign-txt">B1 ▾</text>
+    <text x="${X - 86}" y="842" text-anchor="middle" class="band-sub">DIRECTORY</text>
+    <rect class="hover" x="${X - 150}" y="846" width="128" height="44" rx="4" fill="none" stroke="#9fd0ff" stroke-width="2" opacity="0"/></g>
+  <g class="fband" data-go="garage" tabindex="0" role="button" aria-label="Go to the P garage">
+    <rect x="${X + W + 18}" y="830" width="170" height="60" fill="#151a22" stroke="#3a4760"/><rect x="${X + W + 34}" y="850" width="138" height="40" fill="#07090c"/>
+    ${[0, 1, 2, 3].map(k => `<rect x="${X + W + 34}" y="${852 + k * 9}" width="138" height="2" fill="#2a3140"/>`).join('')}
+    <rect x="${X + W + 26}" y="794" width="30" height="30" rx="6" fill="#2f7fd8"/><text x="${X + W + 41}" y="816" text-anchor="middle" class="p-txt">P</text>
+    <text x="${X + W + 62}" y="814" class="band-sub" text-anchor="start">GARAGE</text>
+    <rect class="hover" x="${X + W + 18}" y="830" width="170" height="60" fill="none" stroke="#9fd0ff" stroke-width="2" opacity="0"/></g>
   <!-- lobby -->
   <g class="fband" data-go="lobby" tabindex="0" role="button" aria-label="Enter the lobby">
     <rect x="${X}" y="820" width="${W}" height="70" fill="#d7c9a8" opacity=".15"/>
@@ -167,5 +192,43 @@ export function lobbySVG() {
     <g><rect x="40" y="380" width="40" height="90" rx="6" fill="#3b2e25"/><circle cx="60" cy="350" r="40" fill="#2f6b45"/><circle cx="38" cy="330" r="26" fill="#3d8a58"/><circle cx="84" cy="334" r="24" fill="#357a4e"/></g>
     <g><rect x="920" y="400" width="40" height="70" rx="6" fill="#3b2e25"/><circle cx="940" cy="372" r="34" fill="#2f6b45"/><circle cx="922" cy="354" r="22" fill="#3d8a58"/></g>
     ${walkers}
+  </svg>`;
+}
+
+// Overhead floor plan: desks seen from above, with carpet, walkways, plants and a meeting table.
+export function planSVG(desks, floor) {
+  seed = floor.length * 131;
+  const W = 1200, H = 620, cols = 3, cw = 340, ch = 220, ox = 70, oy = 80;
+  const carpet = { quant: '#1b2433', ict: '#241b2c', lab: '#16282a' }[floor] || '#1b2433';
+  let grid = '';
+  for (let x = 0; x < W; x += 40) grid += `<line x1="${x}" y1="0" x2="${x}" y2="${H}" stroke="#fff" stroke-opacity=".025"/>`;
+  for (let y = 0; y < H; y += 40) grid += `<line x1="0" y1="${y}" x2="${W}" y2="${y}" stroke="#fff" stroke-opacity=".025"/>`;
+  const plant = (x, y, r = 22) => `<g><circle cx="${x}" cy="${y}" r="${r + 4}" fill="#3b2e25"/><circle cx="${x}" cy="${y}" r="${r}" fill="#2f6b45"/><circle cx="${x - r / 3}" cy="${y - r / 3}" r="${r / 2}" fill="#3d8a58"/><circle cx="${x + r / 3}" cy="${y + r / 4}" r="${r / 2.4}" fill="#357a4e"/></g>`;
+  const desk = (d, k) => {
+    const c = k % cols, r = Math.floor(k / cols), x = ox + c * (cw + 30), y = oy + r * (ch + 60);
+    return `<g class="pdesk" data-desk="${d.id}" tabindex="0" role="button" aria-label="${d.analyst}, ${d.name} desk" style="--h:${d.hue}">
+      <rect class="pzone" x="${x}" y="${y}" width="${cw}" height="${ch}" rx="18"/>
+      <g transform="translate(40 8)">
+      <rect x="${x + 70}" y="${y + 40}" width="200" height="86" rx="10" fill="#6b4f36" stroke="#3a2a1c" stroke-width="3"/>
+      <rect x="${x + 76}" y="${y + 46}" width="188" height="74" rx="8" fill="#7d5d40"/>
+      <rect class="pmon" x="${x + 100}" y="${y + 50}" width="62" height="10" rx="3"/><rect class="pmon" x="${x + 178}" y="${y + 50}" width="62" height="10" rx="3"/>
+      <rect x="${x + 140}" y="${y + 88}" width="60" height="16" rx="3" fill="#2a2f37"/><circle cx="${x + 228}" cy="${y + 96}" r="8" fill="#ddd"/><circle cx="${x + 228}" cy="${y + 96}" r="5" fill="#5a3a20"/>
+      <rect x="${x + 90}" y="${y + 92}" width="34" height="24" rx="2" fill="#f3efe4" transform="rotate(-8 ${x + 107} ${y + 104})"/>
+      <circle cx="${x + 170}" cy="${y + 150}" r="26" fill="#14171b"/>
+      <g transform="translate(${x + 170} ${y + 146})">${d.person}</g>
+      <circle class="pring" cx="${x + 170}" cy="${y + 146}" r="34"/></g>
+      <text x="${x + 18}" y="${y + 28}" class="plabel">${d.analyst}</text><text x="${x + 18}" y="${y + 46}" class="psub">${d.name}</text>
+      <rect x="${x + 18}" y="${y + 192}" width="120" height="6" rx="3" fill="#263042"/><rect class="pmeter" x="${x + 18}" y="${y + 192}" width="2" height="6" rx="3"/>
+      <text x="${x + 150}" y="${y + 199}" class="pnote">…</text></g>`;
+  };
+  return `<svg class="plan-svg" viewBox="0 0 ${W} ${H}" role="group" aria-label="Overhead view of the floor">
+    <rect width="${W}" height="${H}" fill="${carpet}"/>${grid}
+    <rect x="0" y="0" width="${W}" height="16" fill="#2a2f37"/><rect x="0" y="0" width="16" height="${H}" fill="#2a2f37"/><rect x="${W - 16}" y="0" width="16" height="${H}" fill="#2a2f37"/><rect x="0" y="${H - 16}" width="${W}" height="16" fill="#2a2f37"/>
+    ${Array.from({ length: 6 }, (_, k) => `<rect x="${60 + k * 190}" y="2" width="150" height="10" fill="#9fd0ff" opacity=".35"/>`).join('')}
+    <rect x="20" y="${oy + ch + 8}" width="${W - 40}" height="44" fill="#fff" opacity=".03"/>
+    ${desks.map(desk).join('')}
+    ${plant(36, 40)}${plant(W - 36, 40)}${plant(36, H - 40)}${plant(W - 36, H - 40)}
+    <g opacity=".85"><rect x="${W / 2 - 60}" y="${oy + ch + 14}" width="120" height="32" rx="16" fill="#3a3f47"/>${[-40, 0, 40].map(dx => `<circle cx="${W / 2 + dx}" cy="${oy + ch + 8}" r="6" fill="#14171b"/><circle cx="${W / 2 + dx}" cy="${oy + ch + 52}" r="6" fill="#14171b"/>`).join('')}</g>
+    <g><rect x="${W - 130}" y="${oy + ch + 10}" width="90" height="40" rx="6" fill="#2a2f37"/><text x="${W - 85}" y="${oy + ch + 35}" text-anchor="middle" class="psub">coffee</text></g>
   </svg>`;
 }
