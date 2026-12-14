@@ -3,6 +3,7 @@
 import { INSTR, INSTRUMENTS } from './config.js';
 import { ny, hhmm, toMin, tradingDay } from './time.js';
 import { calc } from './journal.js';
+import { corrGuard } from './tools.js';
 import { freshness, EVAL_PLANS, DEFAULT_EVAL, planOf, evalState, sizePlan, chase, invalidation, fallbackEvents, parseFF, newsWindow, netPnl, tilt, edgeMap, macroConflict } from './edge.js';
 
 let A;
@@ -88,6 +89,7 @@ export function gate(s) {
   if (c.newsPause && n.active) return `News pause: ${n.active.title} at ${hhmm(n.active.t)}`;
   if (L.fresh && (L.fresh.level === 'stale' || L.fresh.level === 'sim')) return L.fresh.level === 'sim' ? 'Simulated data' : `Stale data: ${L.fresh.why}`;
   const ch = chase(s, A.S.ctxs[s.sym]?.b.at(-1).c); if (ch.state === 'missed') return 'Already ran past 1R';
+  const cg = corrGuard(s); if (cg && cg.left <= 0) return `Correlation guard: ${cg.msg}`;
   return null;
 }
 export function gateNote(msg) { if (Date.now() - L.lastGateMsg > 60e3) { L.lastGateMsg = Date.now(); A.toast(`Alert held back. ${msg}.`); } }
@@ -96,22 +98,26 @@ export function gateNote(msg) { if (Date.now() - L.lastGateMsg > 60e3) { L.lastG
 export function plan(s) {
   const ev = L.ev || evalState(trades(), evalCfg(), rules()), r = rules();
   const maxMicro = ev.plan.maxMicro;
-  const risk = Math.min(r.risk, Math.max(0, ev.dayLeft), Math.max(0, ev.room - 50));
-  return sizePlan(s, { riskUsd: risk, maxMicro });
+  const cg = corrGuard(s);
+  const risk = Math.min(r.risk, Math.max(0, ev.dayLeft), Math.max(0, ev.room - 50), cg ? cg.left : Infinity);
+  const p = sizePlan(s, { riskUsd: risk, maxMicro });
+  if (p && cg) { p.corr = cg; if (cg.left <= 0) p.tooBig = true; }
+  return p;
 }
 export function planExtra(s) {
   if (s.zPath || s.stop == null || ['win', 'loss', 'timeout', 'unfilled'].includes(s.status)) return '';
   const p = plan(s), ch = chase(s, A.S.ctxs[s.sym]?.b.at(-1).c);
-  const size = !p ? '' : p.tooBig ? `<span class="pl-size bad">Stop is too wide for your ${usd(rules().risk)} risk: skip it.</span>` : `<span class="pl-size">Size: <b>${p.micro} ${esc(p.microSym)}</b> (${usd(p.micro * p.perMicro)} risk)${p.mini ? ` or ${p.mini} ${esc(s.sym)}` : ''}</span>`;
+  const size = !p ? '' : p.corr && p.corr.left <= 0 ? `<span class="pl-size bad">Correlation guard: ${esc(p.corr.msg)}. Your risk is already used: skip it or close that first.</span>` : p.tooBig ? `<span class="pl-size bad">Stop is too wide for your ${usd(rules().risk)} risk: skip it.</span>` : `<span class="pl-size">Size: <b>${p.micro} ${esc(p.microSym)}</b> (${usd(p.micro * p.perMicro)} risk)${p.mini ? ` or ${p.mini} ${esc(s.sym)}` : ''}</span>`;
   const chTxt = ch.state === 'missed' || ch.state === 'late' ? `<span class="pl-chase ${ch.state}">${ch.state === 'missed' ? 'MISSED IT · ' : 'LATE · '}${esc(ch.msg)}</span>` : '';
   const mc = macroConflict(s, L.tape), rg = s.regime && s.regimeAdj ? `<span class="pl-rg ${s.regimeAdj > 0 ? 'up' : 'dn'}">${esc(s.regime)} day ${s.regimeAdj > 0 ? '+' : '−'}${Math.round(Math.abs(s.regimeAdj) * 100)}</span>` : '';
-  return `${size}${chTxt}${rg}${mc.length ? `<span class="pl-chase late">Macro fights it: ${esc(mc.join('; '))}</span>` : ''}`;
+  const cgTxt = p?.corr && p.corr.left > 0 ? `<span class="pl-chase late">Correlation guard: ${esc(p.corr.msg)}. Size cut to the ${usd(p.corr.left)} left.</span>` : '';
+  return `${size}${cgTxt}${chTxt}${rg}${mc.length ? `<span class="pl-chase late">Macro fights it: ${esc(mc.join('; '))}</span>` : ''}`;
 }
 export function chaseState(s) { return chase(s, A.S.ctxs[s.sym]?.b.at(-1).c); }
 export function alertBody(s, base) {
   const p = plan(s), f = L.fresh;
   const lines = [base];
-  if (p && !p.tooBig) lines.push(`Size ${p.micro} ${p.microSym} = ${usd(p.micro * p.perMicro)} risk`);
+  if (p && !p.tooBig) lines.push(`Size ${p.micro} ${p.microSym} = ${usd(p.micro * p.perMicro)} risk${p.corr ? ' (cut: same bet as an open trade)' : ''}`);
   if (!s.test) lines.push(invalidation(s, hhmm(A.validity(s))));
   if (f?.lastT) lines.push(`Data as of ${hhmm(f.lastT)} NY (${Math.round(f.age)}m behind)`);
   return lines.join('\n');

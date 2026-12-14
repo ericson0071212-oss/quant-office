@@ -17,6 +17,7 @@ import * as IN from './insight.js';
 import * as CX from './context.js';
 import { regimeAdjust, alertRef } from './edge.js';
 import * as LG from './league.js';
+import * as TL from './tools.js';
 
 {
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -25,7 +26,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('qo.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('qo.' + k, JSON.stringify(v)); } catch {} },
 };
-const DEF = { mode: 'live', instruments: INSTRUMENTS.map(i => i.sym), sessions: DEFAULT_SESSIONS, sound: true, notify: true, ntfy: '', muted: [], alertSyms: ['NQ', 'ES', 'GC', 'SI'], notifyLevel: 'vpsc', focusOnly: true };
+const DEF = { mode: 'live', instruments: INSTRUMENTS.map(i => i.sym), sessions: DEFAULT_SESSIONS, sound: true, notify: true, ntfy: '', muted: [], alertSyms: ['NQ', 'ES', 'GC', 'SI'], notifyLevel: 'vpsc', focusOnly: true, mentor: true };
 const settings = { ...DEF, ...store.get('settings', {}) };
 const deskById = Object.fromEntries(DESKS.map(d => [d.id, d]));
 const ORDER = ['garage', 'dir', 'lobby', 'quant', 'ict', 'board', 'lab', 'log', 'ceo', 'shot', 'risk', 'macro', 'ph'];
@@ -477,6 +478,7 @@ function sigView(s) {
     ${risk ? `<p class="sub">Risk per contract: <b class="num">$${Math.round(risk * i.pv).toLocaleString()}</b> on ${i.sym}, <b class="num">$${Math.round(risk * i.mpv).toLocaleString()}</b> on ${i.micro}.</p>` : ''}
     <div class="fig"><canvas></canvas></div>
     <h3>Why ${esc(d.analyst)} flagged it</h3><ul class="why">${s.why.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+    ${s.test ? '' : TL.mentorHTML(s)}
     ${s.test || s.zPath ? '' : `<h3>Your trade</h3><p class="sub">${LV.planExtra(s)}</p>${LV.takeForm(s)}`}
     <div class="toolbar">${s.test ? '' : `<button class="btn" data-replay="${esc(s.id)}">▶ Replay</button>`}<button class="btn" data-copy="${esc(s.id)}">Copy trade plan</button><button class="btn ghost" data-open-desk="${s.desk}">Open ${esc(d.analyst)}'s desk</button></div>`;
 }
@@ -499,7 +501,7 @@ function toast(msg, vp, id) { const t = $('#toast'); t.textContent = msg; t.clas
 function push(s) {
   const d = deskById[s.desk], title = `${s.vp ? 'VP CALL ' : s.sc ? 'SHOT CALLER ' : ''}${s.sym} ${s.dir.toUpperCase()} ${Math.round(s.conf * 100)}% - ${d.name}`;
   const lines = planText(s).split('\n');
-  notify({ title, body: LV.alertBody(s, lines.slice(1).join('\n')), phoneBody: LV.alertBody(s, planText(s)), tag: s.id, sticky: !!s.vp, priority: s.vp ? 5 : 3, tags: s.vp ? 'star' : (s.dir === 'long' ? 'green_circle' : 'red_circle'), onclick: () => { go(s.vp ? 'ph' : s.sc ? 'shot' : 'board'); openView({ type: 'sig', id: s.id }); } });
+  notify({ title, body: LV.alertBody(s, lines.slice(1).join('\n')), phoneBody: LV.alertBody(s, planText(s)) + (TL.mentorText(s) ? '\n' + TL.mentorText(s) : ''), tag: s.id, sticky: !!s.vp, priority: s.vp ? 5 : 3, tags: s.vp ? 'star' : (s.dir === 'long' ? 'green_circle' : 'red_circle'), onclick: () => { go(s.vp ? 'ph' : s.sc ? 'shot' : 'board'); openView({ type: 'sig', id: s.id }); } });
 }
 // One place for every alert channel: page notification (or the service worker on iPhone home-screen apps) and ntfy phone push.
 async function notify({ title, body, phoneBody, tag, sticky, priority = 3, tags = '', onclick }) {
@@ -617,11 +619,11 @@ function renderScene() {
   else if (S.scene === 'board') renderBoard();
   else if (S.scene === 'ph') renderVP();
   else if (S.scene === 'shot') F.renderShot();
-  else if (S.scene === 'ceo') { F.renderCeo(); IN.renderCeoExtra(); }
-  else if (S.scene === 'log') { F.renderLog(); IN.renderLogExtra(); }
+  else if (S.scene === 'ceo') { F.renderCeo(); IN.renderCeoExtra(); TL.renderStreaks(); TL.renderRecap(); }
+  else if (S.scene === 'log') { F.renderLog(); IN.renderLogExtra(); TL.renderVoice(); }
   else if (S.scene === 'dir') F.renderDir();
   else if (S.scene === 'garage') F.renderGarage();
-  else if (S.scene === 'risk') LV.renderRisk();
+  else if (S.scene === 'risk') { LV.renderRisk(); TL.renderSize(); }
   else if (S.scene === 'macro') LV.renderMacro();
   if (S.view) openView(S.view, true);
   badges(); tick();
@@ -665,7 +667,7 @@ function frame(t) {
 // ---------- settings ----------
 function openSettings() {
   const f = $('#setForm');
-  f.mode.value = settings.mode; f.notifyLevel.value = settings.notifyLevel; f.sound.checked = settings.sound; f.notify.checked = settings.notify; f.ntfy.value = settings.ntfy; f.focusOnly.checked = settings.focusOnly;
+  f.mode.value = settings.mode; f.notifyLevel.value = settings.notifyLevel; f.sound.checked = settings.sound; f.notify.checked = settings.notify; f.ntfy.value = settings.ntfy; f.focusOnly.checked = settings.focusOnly; f.mentor.checked = settings.mentor !== false;
   const chips = (name, list) => INSTRUMENTS.map(i => `<label><input type="checkbox" name="${name}" value="${i.sym}" ${list.includes(i.sym) ? 'checked' : ''}> ${i.sym} <small class="sub">${esc(i.name)}</small></label>`).join('');
   $('#setInstr').innerHTML = chips('in', settings.instruments); $('#setAlertSym').innerHTML = chips('as', settings.alertSyms);
   $('#setSess').innerHTML = settings.sessions.map(s => `<div class="sess-row"><b>${esc(s.name)}</b><label>Window start<input type="time" name="${s.id}-start" value="${esc(s.start)}"></label><label>Window end<input type="time" name="${s.id}-end" value="${esc(s.end)}"></label><label>Range open<input type="time" name="${s.id}-open" value="${esc(s.open)}"></label></div>`).join('') + '<button class="btn ghost" type="button" id="resetSess">Reset to defaults</button>';
@@ -674,7 +676,7 @@ function openSettings() {
 }
 function saveSettings() {
   const f = $('#setForm'), before = JSON.stringify([settings.mode, settings.instruments, settings.sessions]);
-  Object.assign(settings, { mode: f.mode.value, notifyLevel: f.notifyLevel.value, sound: f.sound.checked, notify: f.notify.checked, ntfy: f.ntfy.value.trim().replace(/[^\w-]/g, ''), focusOnly: f.focusOnly.checked });
+  Object.assign(settings, { mode: f.mode.value, notifyLevel: f.notifyLevel.value, sound: f.sound.checked, notify: f.notify.checked, ntfy: f.ntfy.value.trim().replace(/[^\w-]/g, ''), focusOnly: f.focusOnly.checked, mentor: f.mentor.checked });
   settings.instruments = $$('#setForm [name=in]:checked').map(x => x.value);
   settings.alertSyms = $$('#setForm [name=as]:checked').map(x => x.value);
   settings.muted = $$('#setForm [name=mute]:checked').map(x => x.value);
@@ -772,6 +774,12 @@ LV.initLive({ S, settings, store, go, toast, fmtP, when, validity, notify, tone,
   sessionNow: () => sessionAt(Date.now(), settings.sessions), renderRiskExtra: () => IN.renderRiskExtra(), renderMacroExtra: () => CX.render(), afterUpdate: () => IN.syncGarage() });
 CX.initContext({ S, fmtP, symsOn });
 LG.initLeague({ S, store, toast, rescore: () => rescore(), flowLive: () => false });
+TL.initTools({ S, settings, store, toast, evalNow: () => LV.evalNow(), onLessons: () => { if (S.scene === 'log') F.renderLog(); } });
+// Position size: Risk office, Size tab (also on the More sheet, the command bar and the z key).
+function openSize() {
+  $('#risk [data-tab=size]')?.click(); TL.renderSize(); if (S.scene !== 'risk') go('risk');
+  let n = 0; const land = () => { if (S.scene !== 'risk' || !$('#risk').offsetParent) { if (++n < 30) setTimeout(land, 150); return; } setTimeout(() => { $('#risk .tabbed[data-tabkey=risk]')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); if (!matchMedia('(max-width:700px)').matches) $('#sizeForm [name=stop]')?.focus({ preventScroll: true }); }, 250); }; land();
+}
 IN.initInsight({ S, settings, store, toast, when, go, sessionNow: () => sessionAt(Date.now(), settings.sessions), focusActive: () => F.focusActive(), celebrateCar, refresh });
 
 // ---------- floor previews on the street ----------
@@ -806,6 +814,8 @@ function cmdBuild(q) {
   add('Actions', '◷', 'Debrief the last session', 'Walk through it with Harper', () => { go('ceo'); setTimeout(() => $('#ceo [data-ceo=debrief]')?.click(), 900); }, 'review');
   add('Actions', '♪', S.alertsOn ? 'Turn alerts off' : 'Turn alerts on', 'Sound, desktop and phone notifications', () => $('#bellBtn').click(), 'notify');
   add('Actions', '?', 'Ask Vivian', 'Why did the VP call or pass a setup?', () => { go('ph'); setTimeout(() => $('#ph [data-tab=ask]')?.click(), 900); }, 'analyst ai explain why');
+  add('Actions', '⚖', 'Position size', 'How many contracts for your stop and risk', openSize, 'calculator contracts micro risk');
+  add('Actions', '🎙', 'Voice note', 'Talk through a trade; Quinn turns it into notes', () => { go('log'); setTimeout(() => $('#log [data-tab=voice]')?.click(), 900); }, 'journal record');
   add('Actions', '⚙', 'Settings', 'Markets, sessions, notifications, data feed', openSettings, 'preferences');
   add('Actions', '⇅', S.floorView === 'plan' ? '3D floor view' : 'Overhead view', 'Switch how desk floors are drawn', () => { setFloorView(S.floorView === 'plan' ? '3d' : 'plan'); updateFloor(false); }, 'plan 3d');
   for (const d of DESKS) add('Desks', LABEL[d.floor], `${d.analyst} · ${d.name}`, `${FLOORS.find(f => f.id === d.floor).name} · ${WINGS[d.wing].name}${LG.isPaper(d.id) ? ' · paper' : ''}`, () => openDeskRoom(d.id), d.rule + ' ' + WINGS[d.wing].name);
@@ -836,6 +846,7 @@ document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#cmdk').hidden ? cmdOpen() : cmdClose(); return; }
   if (e.target.matches('input,textarea,select') || e.ctrlKey || e.metaKey || e.altKey || !$('#cmdk').hidden || $('#settings').open) return;
   if (e.key === '/') { e.preventDefault(); cmdOpen(); return; }
+  if (e.key.toLowerCase() === 'z' && !S.view) { openSize(); return; }
   const map = { 1: 'quant', 2: 'ict', 3: 'board', 4: 'lab', 5: 'log', 6: 'ceo', 7: 'shot', 8: 'risk', 9: 'macro', g: 'lobby', v: 'ph', b: 'dir', p: 'garage' };
   const id = map[e.key.toLowerCase()]; if (id && !S.view) go(id);
 });
@@ -855,6 +866,7 @@ function openSheet(kind) {
   let html = '';
   if (kind === 'floors') html = `<h3>Take the elevator</h3><ul class="sheet-list">${SHEET_FLOORS.map(([id, n, name, sub]) => `<li><button data-go="${id}" class="${S.scene === id ? 'on' : ''}"><span class="n">${n}</span><span><b>${name}</b><small>${sub}</small></span></button></li>`).join('')}</ul>`;
   else html = `<h3>More</h3><ul class="sheet-list">
+    <li><button data-act="size"><span class="n">⚖</span><span><b>Position size</b><small>Contracts for your stop and risk</small></span></button></li>
     <li><button data-act="search"><span class="n">⌕</span><span><b>Search</b><small>Jump to any desk, market or floor</small></span></button></li>
     <li><button data-act="bell"><span class="n">♪</span><span><b>${S.alertsOn ? 'Turn alerts off' : 'Turn alerts on'}</b><small>Sound and phone notifications for VP calls</small></span></button></li>
     <li><button data-act="settings"><span class="n">⚙</span><span><b>Settings</b><small>Markets, sessions, notifications</small></span></button></li>
@@ -868,7 +880,7 @@ document.addEventListener('click', e => {
   if (!e.target.closest('#sheet')) return;
   if (e.target.closest('[data-sheet-close]')) { closeSheet(); return; }
   const a = e.target.closest('[data-act]');
-  if (a) { closeSheet(); if (a.dataset.act === 'search') cmdOpen(); else if (a.dataset.act === 'bell') $('#bellBtn').click(); else openSettings(); e.stopPropagation(); return; }
+  if (a) { closeSheet(); if (a.dataset.act === 'search') cmdOpen(); else if (a.dataset.act === 'size') openSize(); else if (a.dataset.act === 'bell') $('#bellBtn').click(); else openSettings(); e.stopPropagation(); return; }
   if (e.target.closest('[data-go]')) setTimeout(closeSheet, 0);
 }, true);
 addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#sheet').hidden) closeSheet(); });
