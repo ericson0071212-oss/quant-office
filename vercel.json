@@ -1,4 +1,4 @@
 {
   "outputDirectory": "public",
-  "functions": { "api/bars.js": { "maxDuration": 10 } }
+  "functions": { "api/bars.js": { "maxDuration": 10 }, "api/ask.js": { "maxDuration": 60 } }
 }

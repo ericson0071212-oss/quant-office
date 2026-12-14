@@ -13,7 +13,7 @@ import { DEEP } from './deep.js';
 import * as LV from './live.js';
 import * as IN from './insight.js';
 import * as CX from './context.js';
-import { regimeAdjust } from './edge.js';
+import { regimeAdjust, alertRef } from './edge.js';
 
 {
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -349,6 +349,7 @@ function renderVP() {
   const res = S.sigs.filter(s => s.vp && ['win', 'loss', 'timeout'].includes(s.status));
   const w = res.filter(s => s.status === 'win').length, r = res.reduce((a, s) => a + s.r, 0);
   $('#vpRecord').innerHTML = `<div><b>${res.length}</b><small>calls resolved</small></div><div><b>${res.length ? pct(w / res.length) : '—'}</b><small>hit TP1 first</small></div><div><b>${res.length ? rTxt(r / res.length) : '—'}</b><small>avg per call</small></div>`;
+  IN.renderAsk();
   vpTalk();
 }
 function planLine(s) {
@@ -387,6 +388,8 @@ function vpTalk() {
 
 // ---------- drawers ----------
 function openView(v, refresh) {
+  if (refresh && S.rp) return;
+  if (!refresh) { clearInterval(S.rp); S.rp = null; }
   S.view = v;
   const dr = $('#drawer'), body = $('#dBody');
   if (v.type === 'desk') body.innerHTML = deskView(deskById[v.id]);
@@ -396,7 +399,7 @@ function openView(v, refresh) {
   const cv = body.querySelector('.fig canvas');
   if (cv) { const s = [...S.extraCalls, ...S.sigs].find(x => x.id === v.id); if (S.ctxs[s.sym]) { const draw = () => drawChart(cv, S.ctxs[s.sym].b, s.test ? null : s, x => fmtP(s.sym, x)); draw(); S.ro?.disconnect(); S.ro = new ResizeObserver(draw); S.ro.observe(cv); } }
 }
-function closeView() { S.view = null; S.ro?.disconnect(); $('#drawer').hidden = true; }
+function closeView() { clearInterval(S.rp); S.rp = null; S.view = null; S.ro?.disconnect(); $('#drawer').hidden = true; }
 function tabbed(key, tabs) {
   const cur = S.tabs[key] && tabs.some(t => t[0] === S.tabs[key]) ? S.tabs[key] : tabs[0][0];
   return `<div class="tabbed" data-tabkey="${key}"><div class="tabs" role="tablist">${tabs.map(([id, label]) => `<button role="tab" data-tab="${id}" aria-selected="${id === cur}">${label}</button>`).join('')}</div>
@@ -443,7 +446,7 @@ function sigView(s) {
     <div class="fig"><canvas></canvas></div>
     <h3>Why ${esc(d.analyst)} flagged it</h3><ul class="why">${s.why.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
     ${s.test || s.zPath ? '' : `<h3>Your trade</h3><p class="sub">${LV.planExtra(s)}</p>${LV.takeForm(s)}`}
-    <div class="toolbar"><button class="btn" data-copy="${esc(s.id)}">Copy trade plan</button><button class="btn ghost" data-open-desk="${s.desk}">Open ${esc(d.analyst)}'s desk</button></div>`;
+    <div class="toolbar">${s.test ? '' : `<button class="btn" data-replay="${esc(s.id)}">▶ Replay</button>`}<button class="btn" data-copy="${esc(s.id)}">Copy trade plan</button><button class="btn ghost" data-open-desk="${s.desk}">Open ${esc(d.analyst)}'s desk</button></div>`;
 }
 function planText(s) {
   const d = deskById[s.desk];
@@ -473,7 +476,11 @@ async function notify({ title, body, phoneBody, tag, sticky, priority = 3, tags 
     try { const n = new Notification(title, { body, tag, requireInteraction: !!sticky }); n.onclick = () => { window.focus(); onclick?.(); }; ok = true; } catch {}
     if (!ok) { try { const reg = await navigator.serviceWorker?.getRegistration(); await reg?.showNotification(title, { body, tag, requireInteraction: !!sticky, data: { url: location.href } }); } catch {} }
   }
-  if (settings.ntfy) fetch('https://ntfy.sh/' + encodeURIComponent(settings.ntfy), { method: 'POST', body: phoneBody || body, headers: { Title: title.replace(/[^\x20-\x7e]/g, ''), Tags: tags, Priority: String(priority) } }).catch(() => {});
+  if (settings.ntfy) {
+    const topic = 'https://ntfy.sh/' + encodeURIComponent(settings.ntfy), ref = tag ? alertRef(tag) : null;
+    if (ref) { try { const r = await fetch(topic + '/json?poll=1&since=4h'); if (r.ok && (await r.text()).includes(ref)) return; } catch {} }
+    fetch(topic, { method: 'POST', body: (phoneBody || body) + (ref ? '\n' + ref : ''), headers: { Title: title.replace(/[^\x20-\x7e]/g, ''), Tags: tags, Priority: String(priority) } }).catch(() => {});
+  }
 }
 function celebrate(s) {
   const st = S.desk[s.desk]; st.alertUntil = Date.now() + 35e3; st.vp = !!s.vp; st.sig = s;
@@ -662,6 +669,25 @@ document.addEventListener('click', e => {
   else if (t.dataset.copy) { const s = [...S.extraCalls, ...S.sigs].find(x => x.id === t.dataset.copy); navigator.clipboard?.writeText(planText(s)).then(() => toast('Trade plan copied'), () => toast('Copy was blocked by the browser')); }
   else if (t.dataset.bf) { S.boardFilter = t.dataset.bf; renderBoard(); }
 });
+// Setup replay: play the 5-minute bars forward from before the setup fired.
+function replay(id) {
+  const s = [...S.extraCalls, ...S.sigs].find(x => x.id === id), cv = $('#dBody .fig canvas'); if (!s || !cv || !S.ctxs[s.sym]) return;
+  const b = S.ctxs[s.sym].b, end = Math.min(b.length, s.i + 46); let k = Math.max(20, s.i - 24);
+  S.ro?.disconnect(); clearInterval(S.rp);
+  const btn = $('#dBody [data-replay]'); if (btn) btn.textContent = '■ Stop';
+  const draw = () => drawChart(cv, b.slice(0, k), { ...s, i: Math.min(s.i, k - 1), ...(k <= s.i ? { entry: s.entry, stop: s.stop, tp1: s.tp1, tp2: s.tp2 } : {}) }, x => fmtP(s.sym, x));
+  S.rp = setInterval(() => {
+    if (!$('#dBody .fig canvas') || S.view?.id !== id) return clearInterval(S.rp);
+    k++; draw();
+    if (k === s.i + 1) toast(`${s.sym} ${s.dir} fires here: ${s.type === 'limit' ? 'limit' : 'entry'} ${fmtP(s.sym, s.entry)}`);
+    if (k >= end) { clearInterval(S.rp); S.rp = null; if (btn) btn.textContent = '▶ Replay'; toast(`Result: ${status(s)}`); }
+  }, 180);
+}
+document.addEventListener('click', e => {
+  const rp = e.target.closest('[data-replay]'); if (!rp) return;
+  e.stopPropagation();
+  if (S.rp) { clearInterval(S.rp); S.rp = null; rp.textContent = '▶ Replay'; openView(S.view, true); } else replay(rp.dataset.replay);
+}, true);
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && S.view) closeView();
   if (e.key === 'Enter' && e.target.matches('[data-sig],[data-desk],.fband')) e.target.click();
@@ -735,6 +761,7 @@ function cmdBuild(q) {
   add('Actions', '◎', 'Plan the session', 'Set the focus with Harper', () => { go('ceo'); setTimeout(() => $('#ceo [data-ceo=brief]')?.click(), 900); }, 'focus brief');
   add('Actions', '◷', 'Debrief the last session', 'Walk through it with Harper', () => { go('ceo'); setTimeout(() => $('#ceo [data-ceo=debrief]')?.click(), 900); }, 'review');
   add('Actions', '♪', S.alertsOn ? 'Turn alerts off' : 'Turn alerts on', 'Sound, desktop and phone notifications', () => $('#bellBtn').click(), 'notify');
+  add('Actions', '?', 'Ask Vivian', 'Why did the VP call or pass a setup?', () => { go('ph'); setTimeout(() => $('#ph [data-tab=ask]')?.click(), 900); }, 'analyst ai explain why');
   add('Actions', '⚙', 'Settings', 'Markets, sessions, notifications, data feed', openSettings, 'preferences');
   add('Actions', '⇅', S.floorView === 'plan' ? '3D floor view' : 'Overhead view', 'Switch how desk floors are drawn', () => { setFloorView(S.floorView === 'plan' ? '3d' : 'plan'); updateFloor(false); }, 'plan 3d');
   for (const d of DESKS) add('Desks', LABEL[d.floor], `${d.analyst} · ${d.name}`, FLOORS.find(f => f.id === d.floor).name, () => { if (S.scene === d.floor) enterDesk(d.id); else { go(d.floor); setTimeout(() => enterDesk(d.id), 1800); } }, d.rule);

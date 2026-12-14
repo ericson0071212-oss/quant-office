@@ -426,10 +426,13 @@ export function weeklyReport({ sigs = [], trades = [], deskName = id => id, now 
 // Answers "why did the VP pass on ES at 9:45?" from the desks' own numbers.
 export function explain(q, { sigs = [], deskName = id => id, analyst = id => id, now = Date.now(), dateOf = t => ny(t).date }) {
   const s0 = q.toUpperCase(), sym = ['NQ', 'ES', 'YM', 'RTY', 'GC', 'SI', 'CL', 'HG'].find(x => new RegExp(`\\b${x}\\b`).test(s0));
-  const tm = q.match(/(\d{1,2})[:.](\d{2})/), day = dateOf(now);
+  const tm = q.match(/(\d{1,2})[:.](\d{2})/);
   let cand = sigs.filter(s => !sym || s.sym === sym);
-  if (tm) { let hh = +tm[1]; const mm = +tm[2]; if (/pm/i.test(q) && hh < 12) hh += 12; const target = hh * 60 + mm; cand = cand.filter(s => dateOf(s.t) === day || dateOf(s.t) === dateOf(now - 86400e3)).map(s => ({ s, d: Math.abs(ny(s.t).min - target) })).filter(x => x.d <= 20).sort((a, b) => a.d - b.d).map(x => x.s); }
-  if (/\bvp\b|vivian/i.test(q)) cand.sort((a, b) => (b.vp - a.vp) || (b.conf - a.conf));
+  cand.sort((a, b) => b.t - a.t);
+  if (tm) { let hh = +tm[1]; const mm = +tm[2]; if (/pm/i.test(q) && hh < 12) hh += 12; const target = hh * 60 + mm; const near = cand.filter(s => Math.abs(ny(s.t).min - target) <= 20); const lastDay = near[0] ? dateOf(near[0].t) : null; cand = near.filter(s => dateOf(s.t) === lastDay).sort((a, b) => Math.abs(ny(a.t).min - target) - Math.abs(ny(b.t).min - target)); }
+  const want = /dominic|shot ?caller/i.test(q) ? 'sc' : /\bcall/i.test(q) || (/\bvp\b|vivian/i.test(q) && !/pass/i.test(q)) ? 'vp' : null;
+  if (want) { const hit = cand.filter(s => s[want]); if (hit.length) cand = [...hit, ...cand.filter(s => !s[want])]; }
+  else if (/pass/i.test(q)) { const p = cand.filter(s => !s.vp); if (p.length) cand = [...p, ...cand.filter(s => s.vp)]; }
   if (!cand.length) return { text: `I couldn't find a setup${sym ? ' on ' + sym : ''}${tm ? ' near ' + tm[0] : ''} in the last five days of data. Try a market and a time, like "why did the VP pass on ES at 9:45?"`, sigs: [] };
   const s = cand[0], w = s.confWhy || {};
   const why = s.vp ? `Vivian called it: ${Math.round(s.conf * 100)}% confidence and expected value ${s.ev >= 0 ? '+' : ''}${s.ev.toFixed(2)}R.`
@@ -444,3 +447,6 @@ export function explain(q, { sigs = [], deskName = id => id, analyst = id => id,
     `Outcome: ${{ win: 'hit TP1', loss: 'stopped out', timeout: 'timed out', unfilled: 'never filled', pending: 'waiting for a fill', open: 'still in play' }[s.status] || s.status}${s.r != null && ['win', 'loss', 'timeout'].includes(s.status) ? ` (${s.r >= 0 ? '+' : ''}${s.r.toFixed(2)}R)` : ''}.`];
   return { text: parts.filter(Boolean).join(' '), sigs: cand.slice(0, 3) };
 }
+
+// Short reference printed on every phone push, so the page and the background scanner never send the same call twice.
+export const alertRef = id => 'ref ' + [...String(id)].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7).toString(36);

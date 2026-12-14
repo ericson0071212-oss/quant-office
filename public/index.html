@@ -108,10 +108,11 @@
     </div>
     <div class="vp-panels one">
       <section class="vp-calls tabbed" data-tabkey="vp"><div class="vp-head"><h2>Take these trades</h2><div class="vp-record" id="vpRecord"></div></div>
-        <div class="tabs" role="tablist" data-tabkey="vp"><button role="tab" data-tab="now" aria-selected="true">Now</button><button role="tab" data-tab="hist" aria-selected="false">History</button><button role="tab" data-tab="passed" aria-selected="false">Passed</button><button role="tab" data-tab="how" aria-selected="false">How Vivian decides</button></div>
+        <div class="tabs" role="tablist" data-tabkey="vp"><button role="tab" data-tab="now" aria-selected="true">Now</button><button role="tab" data-tab="hist" aria-selected="false">History</button><button role="tab" data-tab="passed" aria-selected="false">Passed</button><button role="tab" data-tab="how" aria-selected="false">How Vivian decides</button><button role="tab" data-tab="ask" aria-selected="false">Ask</button></div>
         <div class="tabp" data-pane="now"><ol id="vpCalls"></ol></div>
         <div class="tabp" data-pane="hist" hidden><ol id="vpHist"></ol></div>
         <div class="tabp" data-pane="passed" hidden><ol id="vpPassed"></ol></div>
+        <div class="tabp" data-pane="ask" hidden><div id="vpAsk"></div></div>
         <div class="tabp" data-pane="how" hidden><div class="explain"><p class="lede">Vivian calls a setup only when its estimated chance of reaching TP1 before the stop is 60% or more and its expected value is positive.</p>
           <ol class="steps"><li>She looks only at setups from that desk that had already finished before this one fired, so there is no peeking.</li><li>She weighs the desk's record on this market against its record everywhere, starting from a cautious 40% baseline.</li><li>She adds a little when other desks agree on the same market within 30 minutes, and subtracts when they disagree. A+ and A grades add a touch; B grades subtract.</li><li>She calls at most one trade per market every 30 minutes.</li></ol>
           <p class="sub">These are estimates from the last five days, not guarantees. Always confirm on your broker's real-time chart.</p></div></div>

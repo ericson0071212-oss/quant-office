@@ -13,6 +13,9 @@ The office layout: Two floors of desks, each running one strategy, scan **NQ, ES
 - **Floor 5, Trade log:** log trades in plain words or a full form; P&L, R, MAE/MFE, matching to desk setups, and a step-by-step rights-and-wrongs review with grades, recurring mistakes, lessons and an equity curve. Export/import as JSON.
 - **Floor 6, CEO:** a chat that plans each session (markets, bias, playbook, limits) and debriefs it afterwards; the focus it sets drives desk cycling, VP/Shot Caller badges and alerts.
 - **Floor 7, Shot Caller:** NQ and ES only, quant and lab desks only, with live stance gauges.
+- **Floor 8, Risk office:** your Lucid eval rules on screen (daily loss limit, end-of-day trailing drawdown, profit target, consistency), a desk lock when a limit is hit, a tilt detector with cooldowns, a Monte Carlo of your odds of passing with the best size, and the payout road to the garage milestones.
+- **Floor 9, Market room:** red-folder news with an alert pause, day type (trend / range / chop, which the VP uses to weigh desks), expected range from VIX/VXN and ATR, overnight inventory against yesterday's value area, a key-level heat map, and the dollar / 10Y / VIX / VXN tape.
+- **Live-trading helpers everywhere:** a data-as-of strip with stale-data warnings, contracts sized to your risk on every call, "missed it, don't chase" once price ran 1R, one-tap trade logging with a one-line why, setup replay, a pre-market checklist with a mood and sleep check-in, a weekly board meeting, a desk scorecard, your personal edge map, and "Ask Vivian" for why a setup was called or passed.
 - **B1, Directory:** search and filter everything. **P, Garage:** milestone journal (TLX → Mustang at eval pass → M2 Competition at $5,000 payouts).
 
 Journal data lives in the browser's localStorage; nothing is sent to a server.
@@ -50,4 +53,13 @@ Any Node host (Render, Railway, Fly) also works with `npm start`.
 | `public/js/engine.js` | Runs desks, replays outcomes, desk stats |
 | `public/js/app.js` | Office UI, alert feed, notifications, settings |
 
-To use a real-time feed, replace `lib/yahoo.js` with your broker's API and keep the same `{bars:[[t,o,h,l,c,v]]}` response shape.
+### Optional server settings (Vercel → Project → Settings → Environment Variables)
+
+| Variable | What it turns on |
+| --- | --- |
+| `DATA_PROVIDER=databento` + `DATABENTO_API_KEY` | Real-time CME bars from Databento instead of delayed Yahoo (falls back to Yahoo on error). |
+| `ANTHROPIC_API_KEY` | Claude writes the "Ask Vivian" answers from the desks' numbers (model `claude-opus-5-5`, override with `ANALYST_MODEL`). Without it, answers come from the built-in explainer. |
+
+### Background phone alerts
+
+`.github/workflows/scan.yml` runs `scripts/scan.js` every 5 minutes during the session windows and pushes VP / Shot Caller calls to ntfy, so alerts arrive with the app closed. Add the repository secret `NTFY_TOPIC` (same topic as in the app's Settings) to turn it on. Optional repository variables: `ALERT_SYMS`, `NOTIFY_LEVEL`, `RISK_USD`. The page and the scanner share a reference line so the same call is never pushed twice.

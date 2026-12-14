@@ -4,7 +4,7 @@ import { INSTR, DESKS } from './config.js';
 import { ny, hhmm, tradingDay } from './time.js';
 import { calc } from './journal.js';
 import * as LV from './live.js';
-import { scorecard, whyAudit, moodStats, evalSim, bestRisk, payoutPlan, weeklyReport, netPnl, sizePlan, EDGE_MIN, keyLevels, volForecast, regimeAt, newsWindow } from './edge.js';
+import { explain, scorecard, whyAudit, moodStats, evalSim, bestRisk, payoutPlan, weeklyReport, netPnl, sizePlan, EDGE_MIN, keyLevels, volForecast, regimeAt, newsWindow } from './edge.js';
 
 let A;
 const $ = s => document.querySelector(s);
@@ -196,3 +196,31 @@ function events() {
     A.toast('Saved');
   });
 }
+
+// ================= Ask the analyst (VP office) =================
+const ASK = { log: [], ai: null };
+export function renderAsk() {
+  const box = $('#vpAsk'); if (!box) return;
+  if (ASK.ai == null) { ASK.ai = false; fetch('/api/ask').then(r => r.json()).then(j => { ASK.ai = !!j.enabled; renderAsk(); }).catch(() => {}); }
+  box.innerHTML = `<p class="sub">Ask why a desk fired, why Vivian passed, or how a setup was scored. ${ASK.ai ? 'Answers come from the desks\' actual numbers, written up by Claude.' : 'Answers come straight from the desks\' numbers. (An AI write-up turns on when the site has an Anthropic API key.)'}</p>
+    <ol class="ask-log">${ASK.log.map(m => `<li class="${m.who}"><b>${m.who === 'me' ? 'You' : 'Vivian'}</b><div>${esc(m.text)}</div>${m.sig ? `<button class="btn ghost sm" data-sig="${esc(m.sig)}">Open the setup</button>` : ''}</li>`).join('')}</ol>
+    <form id="askForm" class="ask-form"><input name="q" maxlength="300" placeholder="Why did the VP pass on ES at 9:45?" autocomplete="off"><button class="btn primary">Ask</button></form>
+    <div class="ask-sugg">${['Why did the VP pass on ES at 9:45?', 'What was the last NQ call and why?', 'Why did Dominic call NQ?'].map(q => `<button class="btn ghost sm" data-askq="${esc(q)}">${esc(q)}</button>`).join('')}</div>`;
+}
+async function askQ(q) {
+  ASK.log.push({ who: 'me', text: q }); ASK.log = ASK.log.slice(-12);
+  const loc = explain(q, { sigs: A.S.sigs, deskName, analyst: id => deskById[id]?.analyst || id });
+  const msg = { who: 'vp', text: loc.text, sig: loc.sigs[0]?.id }; ASK.log.push(msg); renderAsk();
+  if (!ASK.ai) return;
+  msg.text = 'Thinking…'; renderAsk();
+  const slim = s => ({ id: s.id, desk: deskName(s.desk), analyst: deskById[s.desk]?.analyst, sym: s.sym, dir: s.dir, timeNY: A.when(s.t), entry: s.entry, stop: s.stop, tp1: s.tp1, conf: s.conf, ev: s.ev, vp: s.vp, vpDup: s.vpDup, sc: s.sc, status: s.status, r: s.r, regime: s.regime, regimeAdj: s.regimeAdj, why: s.why, confWhy: s.confWhy });
+  const recent = A.S.sigs.filter(s => s.vp || s.sc).slice(0, 12).map(slim);
+  try {
+    const r = await fetch('/api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: q, context: { now: A.when(Date.now()), explainer: loc.text, matches: loc.sigs.map(slim), recentCalls: recent } }) });
+    const j = await r.json();
+    msg.text = r.ok && j.answer ? j.answer : loc.text;
+  } catch { msg.text = loc.text; }
+  renderAsk();
+}
+document.addEventListener('submit', e => { if (e.target.id === 'askForm') { e.preventDefault(); const q = e.target.q.value.trim(); if (q) askQ(q); } });
+document.addEventListener('click', e => { const b = e.target.closest('[data-askq]'); if (b) askQ(b.dataset.askq); });

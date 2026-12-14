@@ -1,0 +1,25 @@
+# Background alerts: scans the desks every 5 minutes in the session windows and pushes
+# VP / Shot Caller calls to your ntfy topic, so alerts arrive with the app closed.
+# Turn it on by adding the repository secret NTFY_TOPIC (Settings → Secrets and variables → Actions)
+# with the same topic name you use in the app. Without it the job only logs what it would send.
+# Optional repository variables: ALERT_SYMS (default NQ,ES,GC,SI), NOTIFY_LEVEL (vp | vpsc | all), RISK_USD (default 250).
+name: Background alerts
+on:
+  schedule:
+    - cron: '*/5 0-4,6-10,12-16 * * 1-5'
+  workflow_dispatch:
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: { group: scan, cancel-in-progress: false }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node scripts/scan.js ${{ github.event_name == 'workflow_dispatch' && '--any-time' || '' }}
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          ALERT_SYMS: ${{ vars.ALERT_SYMS }}
+          NOTIFY_LEVEL: ${{ vars.NOTIFY_LEVEL }}
+          RISK_USD: ${{ vars.RISK_USD }}
