@@ -1,0 +1,49 @@
+/* Rooms (wings) on desk floors, paper desks, the league and walk-forward tables. */
+.wings{display:flex;gap:6px;overflow-x:auto;padding:2px max(2vw,12px) 10px;margin:-2px 0 6px;scroll-padding:0 max(2vw,12px);scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.wings::-webkit-scrollbar{display:none}
+.wing{flex:none;display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-height:46px;padding:7px 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink-2);cursor:pointer;text-align:left;position:relative}
+.wing b{font:600 13.5px Inter,system-ui,sans-serif;color:var(--ink)}
+.wing small{font-size:11.5px}
+.wing.on{border-color:rgba(255,207,110,.55);background:rgba(216,189,132,.12);box-shadow:inset 0 -2px 0 var(--gold)}
+.wing.on b{color:#f3e3bd}
+.wing.hot::after{content:"";position:absolute;top:8px;right:8px;width:8px;height:8px;border-radius:50%;background:var(--short);box-shadow:0 0 10px var(--short);animation:wingPulse 1.2s infinite}
+@keyframes wingPulse{50%{opacity:.35}}
+.tag{display:inline-block;font:600 10.5px Inter,system-ui,sans-serif;letter-spacing:.6px;text-transform:uppercase;padding:2px 7px;border-radius:99px;background:var(--panel-2);color:var(--ink-2);vertical-align:middle}
+.tag.paper{background:rgba(154,166,184,.16);color:#c8d0dc;border:1px dashed rgba(154,166,184,.5)}
+.tag.up{background:rgba(47,211,154,.14);color:var(--long)}
+.tag.down{background:rgba(255,93,93,.14);color:var(--short)}
+.tag.mute{opacity:.6}
+.tile.paper{opacity:.78;border-style:dashed}
+.desk-mode{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:8px 0 12px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel-2);font-size:13px}
+.desk-mode.paper{border-style:dashed}
+.desk-mode.up{border-color:rgba(47,211,154,.45)}
+.desk-mode.down{border-color:rgba(255,93,93,.45)}
+.paper-note{padding:10px 12px;border:1px dashed rgba(154,166,184,.5);border-radius:10px;font-size:13px;color:var(--ink-2)}
+.btn.sm{min-height:32px;padding:0 10px;font-size:12.5px}
+.lg-wrap{padding:4px 0 20px}
+.lg-head{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:6px 0 12px}
+.lg-head>div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.lg-head small{color:var(--ink-2);font-size:11.5px;letter-spacing:.4px;text-transform:uppercase}
+.lg-head b{font-size:15px}
+table.lg{width:100%;border-collapse:collapse;font-size:13px}
+table.lg th{color:var(--ink-2);font-weight:500;text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+table.lg td{padding:7px 8px;border-bottom:1px solid rgba(38,48,66,.6);vertical-align:top}
+table.lg .n{text-align:right;font-variant-numeric:tabular-nums}
+table.lg tr[data-desk]{cursor:pointer}
+table.lg tr[data-desk]:hover td{background:rgba(255,255,255,.02)}
+.paper-list{list-style:none;padding:0;margin:0;display:grid;gap:6px}
+.paper-list li{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:8px 12px;border:1px dashed var(--line);border-radius:10px}
+.hm .hw{grid-column:1/-1;color:var(--gold);font:600 11px Inter,system-ui,sans-serif;letter-spacing:.8px;text-transform:uppercase;margin-top:8px}
+.mute-grp{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0 0 8px}
+.mute-grp small{flex-basis:100%;color:var(--gold);font-size:11px;letter-spacing:.6px;text-transform:uppercase}
+.mentor{margin:10px 0;padding:10px 12px;border-left:3px solid var(--gold);background:rgba(216,189,132,.07);border-radius:0 10px 10px 0;font-size:13.5px}
+.mentor small{display:block;color:var(--gold);font-size:11px;letter-spacing:.6px;text-transform:uppercase;margin-bottom:2px}
+#board>.tabbed{padding:0 max(2vw,12px)}
+#board>.tabbed .board-grid{padding:0 0 20px}
+#board>.tabbed>.tabs{margin-top:0}
+#board #boardFilter{margin:0 0 12px;display:flex;flex-wrap:wrap;width:fit-content;max-width:100%}
+@media (max-width:700px){
+  .wing{min-height:44px;padding:6px 12px}
+  .lg-head{grid-template-columns:1fr}
+  table.lg{font-size:12.5px}
+}

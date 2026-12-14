@@ -5,6 +5,7 @@ import { ny, toMin, inWin, tradingDay } from './time.js';
 import { PAIRS, DESKS } from './config.js';
 import { prep, REF } from './ict.js';
 import { oxfordSeries, vrSeries, jumpStats, ouSeries, intramomState } from './math.js';
+import { squeezeSeries, avwapSeries } from './qdesks.js';
 
 const clamp = x => Math.max(0, Math.min(1, isFinite(x) ? x : 0));
 const fx = (v, d = 1) => (isFinite(v) ? Number(v).toFixed(d) : '—');
@@ -131,8 +132,31 @@ function one(desk, c, all, settings) {
       const dl = (px - lo) / a, dh = (hi - px) / a, up = dl < dh;
       return { p: clamp(1 - Math.min(dl, dh) / 2), side: up ? 'long' : 'short', note: `${fx(Math.min(dl, dh))} ATR from its 20-bar ${up ? 'low' : 'high'}, comparing with ${r.sym}` };
     }
+    case 'donchian': {
+      const hh = highest(b, 55)[L - 1], ll = lowest(b, 55)[L - 1], dH = (hh - px) / a, dL = (px - ll) / a, up = dH < dL, d = Math.max(0, Math.min(dH, dL));
+      return { p: clamp(1 - d / 3), side: up ? 'long' : 'short', note: `55-bar ${up ? 'high' : 'low'} ${f(up ? hh : ll)} is ${fx(d)} ATR away` };
+    }
+    case 'keltner': {
+      const q = squeezeSeries(b.slice(-80)); let run = 0; for (let k = q.length - 1; k >= 0 && q[k].on; k--) run++;
+      return { p: run >= 6 ? 0.75 : run ? 0.4 : 0.1, note: run ? `squeeze on for ${run} bars, waiting for the release` : 'no squeeze' };
+    }
+    case 'avwap': {
+      const { up, dn } = avwapSeries(b.slice(-400)), u = up.at(-1), w = dn.at(-1), du = isFinite(u) ? Math.abs(px - u) / a : 9, dw = isFinite(w) ? Math.abs(px - w) / a : 9, isU = du < dw;
+      return { p: clamp(1 - Math.min(du, dw) / 3), side: isU ? 'long' : 'short', note: `${fx(Math.min(du, dw))} ATR from the anchored VWAP ${f(isU ? u : w)}` };
+    }
   }
-  return { p: 0, note: '' };
+  return generic(desk, c);
+}
+// Desks without a custom gauge: time windows count down; otherwise show the desk's live reading.
+function generic(id, c) {
+  const d = DESKS.find(x => x.id === id), r = c.read?.[id], note = r ? Object.entries(r).slice(0, 2).map(([k, v]) => `${k} ${v}`).join(' · ') : '';
+  if (d?.windows) {
+    const m = ny(Date.now()).min, cur = d.windows.find(([x, y]) => inWin(m, x, y));
+    if (cur) return { p: 0.55, note: `in the ${cur[0]}–${cur[1]} window${note ? ' · ' + note : ''}` };
+    const nx = d.windows.map(([x]) => ({ x, d: (toMin(x) - m + 1440) % 1440 })).sort((p, q) => p.d - q.d)[0];
+    return { p: clamp(0.35 - nx.d / 600), note: `${nx.x} window in ${Math.floor(nx.d / 60)}h ${nx.d % 60}m` };
+  }
+  return { p: 0.12, note: note || 'watching' };
 }
 
 export function computeProx(ctxs, settings) {

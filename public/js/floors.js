@@ -55,7 +55,7 @@ export function onFocus(s, f = focusActive()) {
 // Net quant stance for a market: −1 (short) … +1 (long), from live quant and lab desk readings.
 export function stance(sym) {
   let n = 0, d = 0;
-  for (const desk of DESKS.filter(x => QUANT_FLOORS.includes(x.floor))) {
+  for (const desk of DESKS.filter(x => QUANT_FLOORS.includes(x.floor) && (!A.isLive || A.isLive(x.id)))) {
     const p = A.S.prox[desk.id]?.[sym]; if (!p || !p.side) continue;
     const w = 0.3 + p.p; n += (p.side === 'long' ? 1 : -1) * w * p.p; d += w;
   }
@@ -88,7 +88,7 @@ export function renderShot() {
   $('#scCalls').innerHTML = (liveC.length ? liveC.map(scHTML).join('') : '<li class="quiet"><b>No live call right now.</b><span>Dominic waits for a quant setup on NQ or ES at 55%+ with no quant desk pointing the other way.</span></li>') + (recent.length ? '<li class="subhead">Most recent</li>' + recent.slice(0, 2).map(scHTML).join('') : '');
   $('#scHist').innerHTML = recent.map(scHTML).join('') || '<li class="empty">No calls yet.</li>';
   // desk table
-  const rows = DESKS.filter(d => QUANT_FLOORS.includes(d.floor)).map(d => `<tr data-desk="${d.id}" tabindex="0"><td><b>${esc(d.analyst)}</b> <small class="sub">${esc(d.name)}</small></td>${SC_SYMS.map(sym => { const p = S.prox[d.id]?.[sym] || { p: 0 }; return `<td><span class="dir ${p.side || ''}">${p.side || '—'}</span> <span class="meter sm"><i style="width:${Math.round(p.p * 100)}%"></i></span><br><small class="sub">${esc(p.note || '')}</small></td>`; }).join('')}</tr>`).join('');
+  const rows = DESKS.filter(d => QUANT_FLOORS.includes(d.floor) && (!A.isLive || A.isLive(d.id))).map(d => `<tr data-desk="${d.id}" tabindex="0"><td><b>${esc(d.analyst)}</b> <small class="sub">${esc(d.name)}</small></td>${SC_SYMS.map(sym => { const p = S.prox[d.id]?.[sym] || { p: 0 }; return `<td><span class="dir ${p.side || ''}">${p.side || '—'}</span> <span class="meter sm"><i style="width:${Math.round(p.p * 100)}%"></i></span><br><small class="sub">${esc(p.note || '')}</small></td>`; }).join('')}</tr>`).join('');
   $('#scDesks').innerHTML = `<div class="scroll"><table class="sc-table"><thead><tr><th>Desk</th>${SC_SYMS.map(s => `<th>${s}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
   const res = S.sigs.filter(s => s.sc && ['win', 'loss', 'timeout'].includes(s.status)), w = res.filter(s => s.status === 'win').length, r = res.reduce((a, s) => a + s.r, 0);
   $('#scRecord').innerHTML = `<div><b>${res.length}</b><small>calls resolved</small></div><div><b>${res.length ? pct(w / res.length) : '—'}</b><small>hit TP1 first</small></div><div><b>${res.length ? rTxt(r / res.length) : '—'}</b><small>avg per call</small></div>`;
@@ -484,16 +484,17 @@ export function garageEvents() {
 // ================= DIRECTORY (B1) =================
 const dirState = { q: '', type: 'all', sym: 'all', floor: 'all', side: 'all', status: 'all', when: '5d', conf: 0, vp: false, sc: false, focus: false };
 const LEVELS = [
-  ['ph', 'PH', 'VP office', 'Vivian calls only 60%+ setups'], ['shot', '7', 'Shot Caller', 'Dominic: NQ and ES, quant only'], ['ceo', '6', 'CEO office', 'Harper: session plans, focus and debriefs'],
-  ['log', '5', 'Trade log', 'Quinn: log trades and review rights and wrongs'], ['lab', '4', 'Quant research lab', 'Math models from published research'], ['board', '3', 'Trade board', 'Every setup from every desk'],
-  ['ict', '2', 'ICT / SMC floor', 'Sweeps, MSS, FVG, Silver Bullet, SMT, A+'], ['quant', '1', 'Quant floor', 'Turtle, trend, mean reversion, VWAP, ORB, pairs'],
+  ['ph', 'PH', 'VP office', 'Vivian calls only 60%+ setups'], ['macro', '9', 'Market room', 'Nadia: news, regime, volatility, levels'], ['risk', '8', 'Risk office', 'Morgan: Lucid limits, desk lock, eval odds'],
+  ['shot', '7', 'Shot Caller', 'Dominic: NQ and ES, quant only'], ['ceo', '6', 'CEO office', 'Harper: session plans, focus and debriefs'],
+  ['log', '5', 'Trade log', 'Quinn: log trades and review rights and wrongs'], ['lab', '4', 'Quant research lab', '2 rooms: published papers, adaptive models'], ['board', '3', 'Trade board', 'Every setup, the desk league, walk-forward'],
+  ['ict', '2', 'ICT / SMC floor', '3 rooms: liquidity, structure, time and bias'], ['quant', '1', 'Quant floor', '6 rooms: trend, reversion, clock, calendar, cross-asset, flow'],
   ['lobby', 'G', 'Lobby', 'Markets board and elevators'], ['dir', 'B1', 'Directory', 'Search and filter everything'], ['garage', 'P', 'Garage', 'TLX → Mustang → M2 Competition'],
 ];
 export { LEVELS };
 function dirIndex() {
   const S = A.S, items = [];
   for (const [id, n, name, sub] of LEVELS) items.push({ type: 'floor', title: `${n} · ${name}`, sub, go: id, text: `${n} ${name} ${sub}` });
-  for (const d of DESKS) items.push({ type: 'desk', title: `${d.analyst} · ${d.name}`, sub: FLOORS.find(f => f.id === d.floor).name, desk: d.id, floor: d.floor, text: `${d.analyst} ${d.name} ${d.rule} ${d.source}` });
+  for (const d of DESKS) items.push({ type: 'desk', title: `${d.analyst} · ${d.name}`, sub: `${FLOORS.find(f => f.id === d.floor).name} · ${FLOORS.find(f => f.id === d.floor).wings.find(w => w.id === d.wing)?.name || ''}`, desk: d.id, floor: d.floor, text: `${d.analyst} ${d.name} ${d.rule} ${d.source}` });
   for (const s of S.sigs) { const d = deskById[s.desk]; items.push({ type: 'setup', s, t: s.t, sym: s.sym, side: s.dir, floor: d.floor, conf: s.conf, status: s.status, vp: s.vp, sc: s.sc, focus: onFocus(s), title: `${s.sym} ${s.dir} · ${d.name}`, sub: `${d.analyst} · ${A.when(s.t)} · ${pct(s.conf)}${s.vp ? ' · VP call' : ''}${s.sc ? ' · Shot Caller' : ''}`, text: `${s.sym} ${s.dir} ${d.name} ${d.analyst} ${s.grade || ''} ${s.why.join(' ')} ${s.session} ${s.vp ? 'vp call' : ''} ${s.sc ? 'shot caller' : ''}` }); }
   for (const t of J.trades()) { const c = calc(t); items.push({ type: 'trade', trade: t, t: t.t, sym: t.sym, side: t.dir, status: c.open ? 'open' : c.pnl > 0 ? 'win' : 'loss', title: `Your ${t.sym} ${t.dir} ×${t.qty}`, sub: `${A.when(t.t)} · ${c.open ? 'open' : usd(c.pnl)} · ${rTxt(c.r)}`, text: `${t.sym} ${t.dir} ${t.notes || ''} ${(t.emotions || []).join(' ')} ${t.lesson || ''} trade` }); }
   for (const l of J.lessons()) items.push({ type: 'note', title: 'Lesson', sub: `${l.date} · ${l.text}`, go: 'log', t: Date.parse(l.date), text: 'lesson ' + l.text });

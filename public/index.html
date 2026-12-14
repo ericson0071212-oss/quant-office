@@ -18,6 +18,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Cormorant+Garamond:wght@500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/live.css">
+<link rel="stylesheet" href="css/rooms.css">
 </head>
 <body data-scene="street">
 <header class="hud">
@@ -65,6 +66,7 @@
       <div class="floor-title"><span class="floor-num" id="floorNum">1</span><div><h2 id="floorName">Quant floor</h2><p id="floorBlurb"></p></div></div>
       <div class="floor-tools"><div class="seg" id="viewSeg"><button data-view="3d" aria-pressed="true">3D floor</button><button data-view="plan" aria-pressed="false">Overhead</button></div><div class="led" id="floorLed"></div></div>
     </div>
+    <nav class="wings" id="wingTabs" aria-label="Rooms on this floor"></nav>
     <div class="solo-bar" id="soloBar" hidden><button class="btn" data-solo="back">← Back to the floor</button><span id="soloName"></span><span class="solo-nav"><button class="btn ghost" data-solo="prev" aria-label="Previous desk">‹</button><button class="btn ghost" data-solo="next" aria-label="Next desk">›</button></span></div>
     <div class="office">
       <div class="floor3d" id="floor3d"></div>
@@ -85,12 +87,17 @@
   <!-- TRADE BOARD -->
   <section class="scene board" id="board" aria-label="Trade board">
     <div class="floor-top">
-      <div class="floor-title"><span class="floor-num">3</span><div><h2>Trade board</h2><p>Every setup from every desk is posted here the moment it fires, with the confidence the VP gave it.</p></div></div>
-      <div class="seg" id="boardFilter"><button data-bf="all" aria-pressed="true">All setups</button><button data-bf="vp" aria-pressed="false">VP calls</button><button data-bf="quant" aria-pressed="false">Quant</button><button data-bf="ict" aria-pressed="false">ICT / SMC</button><button data-bf="lab" aria-pressed="false">Research lab</button><button data-bf="sc" aria-pressed="false">Shot Caller</button><button data-bf="focus" aria-pressed="false">On focus</button></div>
+      <div class="floor-title"><span class="floor-num">3</span><div><h2>Trade board</h2><p>Every setup from every desk is posted here the moment it fires, with the confidence the VP gave it. The league and the walk-forward check show which desks are earning their place.</p></div></div>
     </div>
+    <div class="tabbed" data-tabkey="board"><div class="tabs" role="tablist" data-tabkey="board"><button role="tab" data-tab="setups" aria-selected="true">Setups</button><button role="tab" data-tab="league" aria-selected="false">League</button><button role="tab" data-tab="walk" aria-selected="false">Walk-forward</button></div>
+    <div class="tabp" data-pane="setups">
+    <div class="seg" id="boardFilter"><button data-bf="all" aria-pressed="true">All live</button><button data-bf="vp" aria-pressed="false">VP calls</button><button data-bf="quant" aria-pressed="false">Quant</button><button data-bf="ict" aria-pressed="false">ICT / SMC</button><button data-bf="lab" aria-pressed="false">Research lab</button><button data-bf="sc" aria-pressed="false">Shot Caller</button><button data-bf="focus" aria-pressed="false">On focus</button><button data-bf="paper" aria-pressed="false">Paper desks</button></div>
     <div class="board-grid">
       <section class="wallboard"><ol class="tiles" id="tiles"></ol><button class="more" data-more="tiles">Show more</button></section>
       <details class="heat"><summary><h3>Desk heat map</h3><small>how close each desk is to firing, live</small></summary><div id="heat"></div></details>
+    </div></div>
+    <div class="tabp" data-pane="league" hidden><div id="bLeague" class="lg-wrap"></div></div>
+    <div class="tabp" data-pane="walk" hidden><div id="bWalk" class="lg-wrap"></div></div>
     </div>
   </section>
 

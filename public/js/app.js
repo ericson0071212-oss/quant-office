@@ -1,4 +1,4 @@
-import { INSTRUMENTS, INSTR, DESKS, FLOORS, DEFAULT_SESSIONS } from './config.js';
+import { INSTRUMENTS, INSTR, DESKS, FLOORS, WINGS, DEFAULT_SESSIONS } from './config.js';
 import { ny, hhmm, toMin, inWin, marketOpen, sessionAt } from './time.js';
 import { makeCtx, runDesks, deskStats, deskActive, loadAll, scoreAll, VP_THRESHOLD } from './engine.js';
 import { computeProx } from './prox.js';
@@ -10,10 +10,13 @@ import * as F from './floors.js';
 import { shotCalls } from './engine.js';
 import { prep } from './ict.js';
 import { DEEP } from './deep.js';
+import { DEEP2 } from './deep2.js';
+Object.assign(DEEP, DEEP2);
 import * as LV from './live.js';
 import * as IN from './insight.js';
 import * as CX from './context.js';
 import { regimeAdjust, alertRef } from './edge.js';
+import * as LG from './league.js';
 
 {
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -36,6 +39,10 @@ const S = {
   ctxs: {}, sigs: [], stats: {}, prox: {}, modeUsed: settings.mode, delay: null, updated: null, loading: true,
   desk: {}, chatter: [], view: null, boardFilter: 'all', extraCalls: [], focus: store.get('focus', null), tabs: {}, more: {}, floorView: store.get('floorView', '3d') === 'plan' ? 'plan' : '3d', solo: null,
 };
+S.wing = store.get('wing', {});
+const wingOf = floor => { const f = FLOORS.find(x => x.id === floor); const w = S.wing[floor]; return f?.wings.some(x => x.id === w) ? w : f?.wings[0].id; };
+const roomDesks = (floor = S.scene) => DESKS.filter(d => d.floor === floor && d.wing === wingOf(floor));
+function setWing(floor, w, rebuild = true) { S.wing[floor] = w; store.set('wing', S.wing); if (rebuild && S.scene === floor) { S.built = null; renderScene(); } }
 for (const d of DESKS) S.desk[d.id] = { k: DESKS.indexOf(d) * 3, phase: Math.random(), alertUntil: 0, vp: false, sig: null };
 const fmtP = (sym, v) => v == null || !isFinite(v) ? '—' : Number(v).toLocaleString('en-US', { minimumFractionDigits: INSTR[sym].dp, maximumFractionDigits: INSTR[sym].dp });
 const when = t => { const n = ny(t); return `${n.dow} ${hhmm(t)}`; };
@@ -43,7 +50,7 @@ const dur = m => m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, 
 const rTxt = r => (r >= 0 ? '+' : '') + r.toFixed(2) + 'R';
 const pct = x => Math.round(x * 100) + '%';
 const today = () => ny(Date.now()).date;
-const status = s => ({ win: `Hit TP1 ${rTxt(s.r)}`, loss: 'Stopped −1R', timeout: `Timed out ${rTxt(s.r)}`, unfilled: 'Limit not filled', pending: 'Waiting for fill', open: 'In play' }[s.status] || s.status);
+const status = s => ({ win: `Hit TP1 ${rTxt(s.r)}`, loss: 'Stopped −1R', timeout: s.timeExit ? `Closed on time ${rTxt(s.r)}` : `Timed out ${rTxt(s.r)}`, unfilled: 'Limit not filled', pending: 'Waiting for fill', open: 'In play' }[s.status] || s.status);
 const symsOn = () => settings.instruments.filter(s => S.ctxs[s]);
 
 // ---------- clock & sessions ----------
@@ -112,7 +119,7 @@ function renderLobby() {
   const cnt = f => td.filter(s => deskById[s.desk].floor === f).length;
   const extra = { ph: `${td.filter(s => s.vp).length} calls today`, shot: `${td.filter(s => s.sc).length} calls today`, ceo: F.focusActive() ? 'focus set' : 'no focus yet', log: `${F.J.trades().length} trades`, lab: `${cnt('lab')} setups`, board: `${td.length} posted`, ict: `${cnt('ict')} setups`, quant: `${cnt('quant')} setups`, dir: 'search', garage: '' };
   const byId = Object.fromEntries(F.LEVELS.map(x => [x[0], x]));
-  const DEPTS = [['Decisions', ['ph', 'shot']], ['Your desk', ['ceo', 'log', 'garage']], ['Research', ['lab', 'ict', 'quant']], ['Operations', ['board', 'dir']]];
+  const DEPTS = [['Decisions', ['ph', 'shot']], ['Trading desks', ['quant', 'ict', 'lab']], ['Desk performance', ['board']], ['Markets', ['macro']], ['Your desk', ['ceo', 'log', 'risk', 'garage']], ['Find anything', ['dir']]];
   const lb = $('#lobbyBoard');
   if (lb) lb.innerHTML = tickerItems().slice(0, 8).map((it, k) => `<text x="${k < 4 ? 590 : 750}" y="${196 + (k % 4) * 28}" class="lb-row" fill="${it.up ? '#3cf0a8' : '#ff6b6b'}">${esc(it.txt.replace(/ [▲▼].*$/, ''))} ${it.up ? '▲' : '▼'}</text>`).join('');
   const hot = []; for (const d of DESKS) for (const [sym, x] of Object.entries(S.prox[d.id] || {})) hot.push({ d, sym, p: x.p }); hot.sort((a, b) => b.p - a.p);
@@ -126,9 +133,11 @@ function buildFloor(floor) {
   const f = FLOORS.find(x => x.id === floor);
   $('#floorNum').textContent = LABEL[floor];
   $('#floorName').textContent = f.name;
-  $('#floorBlurb').textContent = f.blurb + ' Every analyst scans all markets nonstop; setups fire only inside the session windows.'; $('#floorBlurb').classList.remove('open');
+  const wg = WINGS[wingOf(floor)];
+  $('#floorBlurb').textContent = `${wg.name}: ${wg.blurb} ${f.blurb} Every analyst scans all markets nonstop; setups fire only inside their windows.`; $('#floorBlurb').classList.remove('open');
+  renderWingTabs(floor);
   $('#wall').innerHTML = windowStrip(floor);
-  const ds = DESKS.filter(d => d.floor === floor);
+  const ds = roomDesks(floor);
   $('#desks').innerHTML = ds.map((d, k) => `<div class="ws scanning" data-desk="${d.id}" style="--h:${d.hue};--d:-${k * 1.3}s" tabindex="0" role="button" aria-label="${esc(d.analyst)}, ${esc(d.name)} desk">
       <div class="beacon"></div>
       <div class="bubble" aria-live="off"></div>
@@ -145,8 +154,20 @@ function buildFloor(floor) {
   setFloorView(S.floorView === 'desk' ? '3d' : S.floorView);
   updateFloor(true);
 }
+// Rooms (wings) on each desk floor: tabs with today's setups and a dot when a desk in the room is firing.
+function renderWingTabs(floor) {
+  const el = $('#wingTabs'); if (!el) return;
+  const f = FLOORS.find(x => x.id === floor), d0 = today(), cur = wingOf(floor), now = Date.now();
+  el.innerHTML = f.wings.map(w => {
+    const ds = DESKS.filter(d => d.wing === w.id), n = S.sigs.filter(s => ds.some(d => d.id === s.desk) && ny(s.t).date === d0 && !s.paper).length;
+    const hot = ds.some(d => S.desk[d.id].alertUntil > now), paper = ds.filter(d => LG.isPaper(d.id)).length;
+    return `<button class="wing ${w.id === cur ? 'on' : ''} ${hot ? 'hot' : ''}" data-wing="${w.id}" aria-pressed="${w.id === cur}"><b>${esc(w.name)}</b><small>${ds.length} desk${ds.length > 1 ? 's' : ''}${n ? ` · ${n} today` : ''}${paper === ds.length ? ' · paper' : ''}</small></button>`;
+  }).join('');
+  const on = el.querySelector('.on'); if (on) el.scrollLeft = Math.max(0, on.offsetLeft - el.clientWidth / 2 + on.offsetWidth / 2);
+}
 const PAIR_A = ['NQ', 'ES', 'GC', 'RTY'], SMT_OK = ['NQ', 'ES', 'YM', 'RTY', 'GC', 'SI'];
-function deskSyms(id) { const on = symsOn(); return id === 'pairs' ? on.filter(s => PAIR_A.includes(s)) : id === 'smt' ? on.filter(s => SMT_OK.includes(s)) : on; }
+const DESK_SYMS = { gsr: ['GC'], nqes: ['NQ'], vixts: ['ES', 'NQ'], cugold: ['ES', 'NQ'], tom: ['ES', 'NQ'], overnight: ['NQ', 'ES', 'YM', 'RTY'], opex: ['NQ', 'ES', 'YM', 'RTY'], eia: ['CL'] };
+function deskSyms(id) { const on = symsOn(); return id === 'pairs' ? on.filter(s => PAIR_A.includes(s)) : id === 'smt' ? on.filter(s => SMT_OK.includes(s)) : DESK_SYMS[id] ? on.filter(s => DESK_SYMS[id].includes(s)) : on; }
 function focusSym(id) {
   let syms = deskSyms(id); const f = F.focusActive();
   if (f) { const fs = syms.filter(s => f.markets.includes(s)); if (fs.length) syms = S.desk[id].k % 4 === 3 ? syms : fs; } // the session focus gets 3 of every 4 looks
@@ -154,13 +175,13 @@ function focusSym(id) {
 }
 // ---------- overhead floor plan ----------
 function build3d(floor) {
-  $('#floor3d').innerHTML = floor3dSVG(DESKS.filter(d => d.floor === floor), floor, personSVG);
+  $('#floor3d').innerHTML = floor3dSVG(roomDesks(floor), floor, personSVG);
 }
 // Phone roster: the same desks as the 3D room, as large tappable rows.
 function renderRoster() {
   const el = $('#roster'); if (!el) return;
   const now = Date.now();
-  el.innerHTML = DESKS.filter(d => d.floor === S.scene).map(d => {
+  el.innerHTML = roomDesks().map(d => {
     const st = S.desk[d.id] || {}, sym = focusSym(d.id), pr = (sym && S.prox[d.id]?.[sym]) || { p: 0, note: '' };
     const alert = st.alertUntil > now, off = !deskActive(d, settings);
     const right = alert && st.sig ? `<span class="dir ${st.sig.dir}">${st.sig.dir}</span> ${esc(st.sig.sym)}` : sym ? `${esc(sym)} <b>${Math.round(pr.p * 100)}%</b>` : '';
@@ -196,14 +217,19 @@ function enterDesk(id) {
     svg.classList.add('zoom'); setTimeout(() => { svg.classList.remove('zoom'); go2(); }, 480);
   } else go2();
 }
+function openDeskRoom(id) {
+  const d = deskById[id]; if (!d) return;
+  if (S.scene === d.floor) { if (wingOf(d.floor) !== d.wing) { setWing(d.floor, d.wing); } setTimeout(() => enterDesk(id), 60); }
+  else { setWing(d.floor, d.wing, false); S.built = null; go(d.floor); setTimeout(() => enterDesk(id), 1800); }
+}
 function leaveDesk() {
   S.solo = null; setFloorView(store.get('floorView', '3d') === 'plan' ? 'plan' : '3d');
   const svg = $('#floor3d svg'); svg?.classList.add('zoomout'); setTimeout(() => svg?.classList.remove('zoomout'), 500); updateFloor(false);
 }
-function stepDesk(k) { const ds = DESKS.filter(d => d.floor === S.scene), i = ds.findIndex(d => d.id === S.solo); S.solo = ds[(i + k + ds.length) % ds.length].id; setFloorView('desk'); updateFloor(true); }
+function stepDesk(k) { const ds = roomDesks(), i = ds.findIndex(d => d.id === S.solo); S.solo = ds[(i + k + ds.length) % ds.length].id; setFloorView('desk'); updateFloor(true); }
 
 function buildPlan(floor) {
-  const ds = DESKS.filter(d => d.floor === floor);
+  const ds = roomDesks(floor);
   $('#plan').innerHTML = planSVG(ds.map(d => ({ id: d.id, name: d.name, analyst: d.analyst, hue: d.hue, person: topPerson(d.analyst, 0, 0) })), floor);
 }
 function setFloorView(v) {
@@ -260,13 +286,14 @@ function updateFloor(scan) {
   if (!isDeskFloor(S.scene)) return;
   if (S.floorView === 'plan') updatePlan();
   if (S.floorView === '3d') update3d();
+  if (!scan) renderWingTabs(S.scene);
   for (const el of $$('#desks .ws')) updateDesk(el, el.dataset.desk, scan);
   // neighbours turn to look at a desk that just fired
   const els = $$('#desks .ws'), hot = els.findIndex(e => e.classList.contains('alert'));
   els.forEach((e, i) => { e.classList.toggle('look-l', hot >= 0 && i > hot && !e.classList.contains('alert')); e.classList.toggle('look-r', hot >= 0 && i < hot && !e.classList.contains('alert')); });
   // forming list
   const list = [];
-  for (const d of DESKS.filter(d => d.floor === S.scene)) for (const [sym, p] of Object.entries(S.prox[d.id] || {})) list.push({ d, sym, ...p });
+  for (const d of roomDesks()) for (const [sym, p] of Object.entries(S.prox[d.id] || {})) if (deskSyms(d.id).includes(sym)) list.push({ d, sym, ...p });
   list.sort((a, b) => b.p - a.p);
   $('#forming').innerHTML = list.slice(0, S.more.forming ? 12 : 4).map(x => `<li data-desk="${x.d.id}"><span><b>${x.sym}</b> ${x.side ? `<span class="dir ${x.side}">${x.side}</span>` : ''} ${esc(x.d.name)}<br><small>${esc(x.note)}</small></span><span class="meter"><i style="width:${Math.round(x.p * 100)}%;background:${x.p >= 0.9 ? 'var(--short)' : x.p >= 0.7 ? 'var(--warn)' : 'var(--accent)'}"></i></span><span class="num">${Math.round(x.p * 100)}</span></li>`).join('') || '<li class="empty">Desks are warming up…</li>';
 }
@@ -284,7 +311,7 @@ function scanStep() {
   for (const d of DESKS) S.desk[d.id].k++;
   if (isDeskFloor(S.scene)) {
     updateFloor(true);
-    const ds = DESKS.filter(d => d.floor === S.scene), d = ds[Math.floor(Math.random() * ds.length)], sym = focusSym(d.id), p = S.prox[d.id]?.[sym];
+    const ds = roomDesks(), d = ds[Math.floor(Math.random() * ds.length)], sym = focusSym(d.id), p = S.prox[d.id]?.[sym];
     if (p) chatterLine(d, `${p.p >= 0.8 ? 'Close on' : p.p < 0.2 ? 'Nothing yet on' : VERBS[S.desk[d.id].k % VERBS.length]} ${sym}: ${p.note}`, p.p >= 0.8 ? 'vp' : '');
   }
   if (S.scene === 'ph') vpTalk();
@@ -301,22 +328,24 @@ function tileHTML(s) {
   const d = deskById[s.desk];
   const lv = s.zPath ? [['Pair', s.pair], ['Entry', fmtP(s.sym, s.entry)], [s.desk === 'ou' ? 's' : 'z', s.zEntry.toFixed(2)], ['Exit', `${s.desk === 'ou' ? 's' : 'z'} ${s.zExit ?? 0}`]] :
     [[s.type === 'limit' ? 'Limit' : 'Entry', fmtP(s.sym, s.entry)], ['Stop', fmtP(s.sym, s.stop)], ['TP1', fmtP(s.sym, s.tp1)], ['TP2', fmtP(s.sym, s.tp2)]];
-  return `<li class="tile ${s.vp ? 'vp' : ''} ${S.fresh.has(s.id) ? 'fresh' : ''}" data-sig="${esc(s.id)}" tabindex="0">
-    <div class="tt"><span class="dir ${s.dir}">${s.dir}</span><span class="sym">${esc(s.sym)}</span>${s.grade ? `<span class="grade">${esc(s.grade)}</span>` : ''}<span class="conf ${s.vp ? 'hi' : ''}">${pct(s.conf)}${s.vp ? ' ★VP' : ''}${s.sc ? ' ◆SC' : ''}</span>${F.onFocus(s) ? '<span class="fbadge">FOCUS</span>' : ''}<span class="tm">${when(s.t)}</span></div>
-    <div class="who">${esc(d.analyst)} · ${esc(d.name)} · <span class="st ${s.status}">${esc(status(s))}</span></div>
+  return `<li class="tile ${s.vp ? 'vp' : ''} ${s.paper ? 'paper' : ''} ${S.fresh.has(s.id) ? 'fresh' : ''}" data-sig="${esc(s.id)}" tabindex="0">
+    <div class="tt"><span class="dir ${s.dir}">${s.dir}</span><span class="sym">${esc(s.sym)}</span>${s.paper ? '<span class="tag paper">paper</span>' : ''}${s.grade ? `<span class="grade">${esc(s.grade)}</span>` : ''}<span class="conf ${s.vp ? 'hi' : ''}">${pct(s.conf)}${s.vp ? ' ★VP' : ''}${s.sc ? ' ◆SC' : ''}</span>${F.onFocus(s) ? '<span class="fbadge">FOCUS</span>' : ''}<span class="tm">${when(s.t)}</span></div>
+    <div class="who">${esc(d.analyst)} · ${esc(d.name)} <small class="sub">${esc(WINGS[d.wing]?.name || '')}</small> · <span class="st ${s.status}">${esc(status(s))}</span></div>
     <div class="lv">${lv.map(([k, v]) => `<div><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</div></li>`;
 }
 function renderBoard() {
   $$('#boardFilter button').forEach(b => b.setAttribute('aria-pressed', b.dataset.bf === S.boardFilter));
   const f = S.boardFilter;
-  const list = S.sigs.filter(s => f === 'all' || (f === 'vp' ? s.vp : f === 'sc' ? s.sc : f === 'focus' ? F.onFocus(s) : deskById[s.desk].floor === f)).slice(0, S.more.tiles ? 120 : 24);
+  const list = S.sigs.filter(s => f === 'paper' ? s.paper : !s.paper && (f === 'all' || (f === 'vp' ? s.vp : f === 'sc' ? s.sc : f === 'focus' ? F.onFocus(s) : deskById[s.desk].floor === f))).slice(0, S.more.tiles ? 120 : 24);
   $('#tiles').innerHTML = list.map(tileHTML).join('') || '<li class="empty">No setups in the loaded data yet.</li>';
-  renderHeat();
+  renderHeat(); LG.renderLeague(); LG.renderWalk();
 }
 function renderHeat() {
   const syms = symsOn();
   let h = `<div class="hm" style="--n:${syms.length}"><span></span>${syms.map(s => `<span class="h">${s}</span>`).join('')}`;
+  let wg = null;
   for (const d of DESKS) {
+    if (d.wing !== wg) { wg = d.wing; h += `<span class="hw">${esc(WINGS[wg].name)}</span>`; }
     h += `<span class="rl">${esc(d.name)}</span>`;
     for (const s of syms) {
       const p = S.prox[d.id]?.[s]?.p || 0, col = p >= 0.9 ? `rgba(255,93,93,${0.4 + p * 0.5})` : p >= 0.7 ? `rgba(255,181,71,${0.3 + p * 0.5})` : `rgba(91,140,255,${0.08 + p * 0.6})`;
@@ -413,9 +442,11 @@ function deskView(d) {
     const c = S.ctxs[sym], p = S.prox[d.id]?.[sym] || {}, mine = sigs.filter(s => s.sym === sym), res = mine.filter(s => ['win', 'loss', 'timeout'].includes(s.status));
     return `<tr><td><b>${sym}</b></td><td class="n">${fmtP(sym, c.b.at(-1).c)}</td><td>${esc(p.note || '')}</td><td class="n"><span class="meter sm"><i style="width:${Math.round((p.p || 0) * 100)}%"></i></span></td><td class="n">${mine.length}</td><td class="n">${res.length ? pct(res.filter(s => s.status === 'win').length / res.length) : '—'}</td></tr>`;
   }).join('');
+  const ls = LG.deskStatusLine(d.id), by = LG.bayes(LG.history(d.id));
   const overview = `<p class="lede">${esc(dp.summary || d.rule)}</p>
+    <div class="desk-mode ${ls.cls}"><span>${esc(ls.txt)}</span>${ls.btn}</div>
     <div class="now-card"><small>${live ? 'Live now' : 'Prepping, outside its window'}</small><b>${sym ? esc(sym) : '—'} · ${Math.round(pr.p * 100)}% of the way to a setup</b><div class="confbar slim"><i style="width:${Math.round(pr.p * 100)}%"></i></div><span>${esc(pr.note || '')}</span></div>
-    <div class="big-lv"><div><small>Setups, 5 days</small><b>${st.n ?? 0}</b></div><div><small>Hit TP1 first</small><b>${st.wr == null ? '—' : pct(st.wr)}</b></div><div><small>Average</small><b>${st.avg == null ? '—' : rTxt(st.avg)}</b></div><div><small>To the VP</small><b>${sigs.filter(s => s.vp).length}</b></div></div>
+    <div class="big-lv"><div><small>Setups, 5 days</small><b>${st.n ?? 0}</b></div><div><small>Hit TP1 first</small><b>${st.wr == null ? '—' : pct(st.wr)}</b></div><div><small>Average</small><b>${st.avg == null ? '—' : rTxt(st.avg)}</b></div><div><small>To the VP</small><b>${sigs.filter(s => s.vp).length}</b></div><div><small>Bayesian win rate</small><b>${pct(by.mean)}</b><span class="sub">80%: ${pct(by.lo)}–${pct(by.hi)} · ${by.n} results</span></div></div>
     ${last ? `<h3>Latest setup</h3><button class="last-sig" data-sig="${esc(last.id)}"><span class="dir ${last.dir}">${last.dir}</span><b>${esc(last.sym)}</b> at <span class="num">${fmtP(last.sym, last.entry)}</span><span class="sub">${when(last.t)} · ${pct(last.conf)} · ${esc(status(last))}</span></button>` : ''}`;
   const method = `${dp.how ? `<ol class="steps">${dp.how.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : `<p>${esc(d.rule)}</p>`}
     ${dp.math ? `<div class="mathbox"><small>The core formula</small><code>${esc(dp.math)}</code></div>` : ''}
@@ -427,7 +458,7 @@ function deskView(d) {
   const setups = sigs.length ? `<div class="scroll"><table><thead><tr><th>Time (NY)</th><th>Market</th><th>Side</th><th class="n">Entry</th><th class="n">Conf.</th><th>Result</th></tr></thead><tbody>
     ${sigs.slice(0, 40).map(s => `<tr class="trow" data-sig="${esc(s.id)}" tabindex="0"><td>${when(s.t)}</td><td><b>${esc(s.sym)}</b>${s.grade ? ` <span class="grade">${esc(s.grade)}</span>` : ''}</td><td><span class="dir ${s.dir}">${s.dir}</span></td><td class="n">${fmtP(s.sym, s.entry)}</td><td class="n">${pct(s.conf)}${s.vp ? ' ★' : ''}</td><td><span class="st ${s.status}">${esc(status(s))}</span></td></tr>`).join('')}</tbody></table></div>
     <p class="sub">Each setup is replayed on the next 5-minute bars: a win is TP1 before the stop (ties count as losses), limits must fill within an hour, and trades still open after four hours close at market. No costs or slippage.</p>` : '<p class="sub">No setups in the loaded data yet.</p>';
-  return `<h2 id="dTitle">${esc(d.analyst)} · ${esc(d.name)}</h2><p class="sub">${esc(FLOORS.find(f => f.id === d.floor).name)}</p>
+  return `<h2 id="dTitle">${esc(d.analyst)} · ${esc(d.name)}</h2><p class="sub">${esc(FLOORS.find(f => f.id === d.floor).name)} · ${esc(WINGS[d.wing].name)} room</p>
     ${tabbed('desk', [['overview', 'Overview', overview], ['method', 'How it works', method], ['markets', 'Markets', markets], ['setups', `Setups <i class="cnt">${sigs.length}</i>`, setups]])}`;
 }
 function c0(d) { const r = S.ctxs[symsOn()[0]]?.read?.[d.id]; return r && Object.keys(r).length ? `<p class="sub">Live readings on ${symsOn()[0]}: ${Object.entries(r).map(([k, v]) => `${esc(k)} <b class="num">${esc(v)}</b>`).join(' · ')}</p>` : ''; }
@@ -437,10 +468,11 @@ function sigView(s) {
   const lv = s.zPath ? `<div><small>Entry (${esc(s.sym)})</small><b>${fmtP(s.sym, s.entry)}</b></div><div><small>${s.desk === 'ou' ? 'OU s-score' : 'Spread z'}</small><b>${s.zEntry.toFixed(2)}</b></div><div><small>Exit</small><b>|${zk}| = ${s.zExit ?? 0}</b></div><div><small>Stop</small><b>|${zk}| = ${s.zStop ?? 3.5}</b></div>` :
     `<div><small>${s.type === 'limit' ? 'Limit entry' : 'Entry'}</small><b>${fmtP(s.sym, s.entry)}</b></div><div><small>Stop</small><b style="color:var(--short)">${fmtP(s.sym, s.stop)}</b></div><div><small>TP1 · ${(Math.abs(s.tp1 - s.entry) / risk).toFixed(1)}R</small><b style="color:var(--long)">${fmtP(s.sym, s.tp1)}</b></div><div><small>TP2 · ${(Math.abs(s.tp2 - s.entry) / risk).toFixed(1)}R</small><b style="color:var(--long)">${fmtP(s.sym, s.tp2)}</b></div>`;
   const w = s.confWhy || {};
-  return `<h2 id="dTitle">${esc(s.sym)} ${s.dir} · ${esc(d.name)}${s.grade ? ` <span class="grade">${esc(s.grade)}</span>` : ''}</h2>
+  return `<h2 id="dTitle">${esc(s.sym)} ${s.dir} · ${esc(d.name)}${s.grade ? ` <span class="grade">${esc(s.grade)}</span>` : ''}${s.paper ? ' <span class="tag paper">paper</span>' : ''}</h2>
     <p class="sub">${esc(i.name)} futures · ${esc(s.session || '')} · ${when(s.t)} New York · <span class="st ${s.status}">${esc(status(s))}</span></p>
-    <div class="confbox"><b>${s.vp ? 'VP call' : 'VP passed'}${s.sc ? ' · Shot Caller call' : ''} · confidence ${pct(s.conf)}</b><div class="confbar"><i style="width:${Math.round(s.conf * 100)}%"></i></div>
-      <small class="sub">${w.n != null ? `Desk record before this setup: ${w.nd} resolved setups (${w.deskRate == null ? '—' : pct(w.deskRate)} hit TP1), ${w.n} on ${esc(s.sym)} (${w.rate == null ? '—' : pct(w.rate)}). ${w.agree ? w.agree + ' other desk(s) agreed. ' : ''}${w.against ? w.against + ' disagreed. ' : ''}Expected value ${s.ev >= 0 ? '+' : ''}${s.ev.toFixed(2)}R.` : 'Test call.'} The white line marks 60%. This is an estimate from recent history, not a guarantee.</small></div>
+    ${s.paper ? `<p class="paper-note">${esc(LG.deskStatusLine(s.desk).txt)} ${LG.deskStatusLine(s.desk).btn}</p>` : ''}
+    <div class="confbox"><b>${s.paper ? 'Paper setup' : s.vp ? 'VP call' : 'VP passed'}${s.sc ? ' · Shot Caller call' : ''} · confidence ${pct(s.conf)}</b><div class="confbar"><i style="width:${Math.round(s.conf * 100)}%"></i></div>
+      <small class="sub">${w.n != null ? `Desk record before this setup: ${w.nd} resolved setups (${w.deskRate == null ? '—' : pct(w.deskRate)} hit TP1), ${w.n} on ${esc(s.sym)} (${w.rate == null ? '—' : pct(w.rate)}). ${w.agree ? w.agree + ' other desk(s) agreed. ' : ''}${w.against ? w.against + ' disagreed. ' : ''}${s.ctxWhy?.length ? 'Context: ' + esc(s.ctxWhy.join(', ')) + '. ' : ''}Expected value ${s.ev >= 0 ? '+' : ''}${s.ev.toFixed(2)}R.` : 'Test call.'} The white line marks 60%. This is an estimate from recent history, not a guarantee.</small></div>
     <div class="big-lv">${lv}</div>
     ${risk ? `<p class="sub">Risk per contract: <b class="num">$${Math.round(risk * i.pv).toLocaleString()}</b> on ${i.sym}, <b class="num">$${Math.round(risk * i.mpv).toLocaleString()}</b> on ${i.micro}.</p>` : ''}
     <div class="fig"><canvas></canvas></div>
@@ -495,6 +527,7 @@ function handleNew() {
     const b = S.ctxs[s.sym].b, recent = s.t >= b[Math.max(0, b.length - 4)].t;
     if (!recent || (S.modeUsed === 'demo' && S.first)) continue;
     if (['loss', 'win', 'timeout', 'unfilled'].includes(s.status)) continue;
+    if (s.paper) continue; // paper desks post to the board but never alert
     fresh.push(s);
   }
   S.first = false;
@@ -534,7 +567,10 @@ async function refreshOnce() {
   const ctxs = {};
   for (const [sym, v] of Object.entries(res.data)) if (v.b.length > 60) ctxs[sym] = makeCtx(sym, v.b, v.d, settings);
   S.ctxs = ctxs;
-  S.sigs = shotCalls(scoreAll(runDesks(ctxs, settings), { adjust: s => LV.regimeOn() ? regimeAdjust(s, ctxs[s.sym]) : 0 }));
+  const ev = LV.calendar()?.events || [], aux = mode === 'demo' ? null : CX.auxData();
+  const raw = runDesks(ctxs, settings, { events: ev, aux });
+  LG.prime(raw);
+  S.sigs = shotCalls(scoreAll(raw, scoreOpts(ctxs, aux)));
   S.stats = deskStats(S.sigs);
   S.prox = computeProx(ctxs, settings);
   S.loading = false; S.updated = Date.now();
@@ -543,6 +579,11 @@ async function refreshOnce() {
   feedPill(); setTickers(); handleNew(); renderScene(); badges();
   clearTimeout(timer); timer = setTimeout(refresh, mode === 'demo' ? 20e3 : 30e3);
 }
+function scoreOpts(ctxs = S.ctxs, aux = S.modeUsed === 'demo' ? null : CX.auxData()) {
+  return { eligible: s => LG.isLive(s.desk), adjust: s => (LV.regimeOn() ? regimeAdjust(s, ctxs[s.sym]) : 0) + LG.contextAdjust(s, ctxs, aux) };
+}
+// Re-score after a desk goes live, goes on paper or is reinstated (no reload needed).
+function rescore() { LG.prime(S.sigs); S.sigs = shotCalls(scoreAll(S.sigs, scoreOpts())); S.stats = deskStats(S.sigs); S.built = null; renderScene(); badges(); }
 function feedPill() {
   const p = $('#feed');
   if (S.modeUsed === 'demo') { p.textContent = settings.mode === 'live' ? 'Live feed unavailable · simulated' : 'Simulated feed'; p.className = 'pill warn'; return; }
@@ -628,7 +669,7 @@ function openSettings() {
   const chips = (name, list) => INSTRUMENTS.map(i => `<label><input type="checkbox" name="${name}" value="${i.sym}" ${list.includes(i.sym) ? 'checked' : ''}> ${i.sym} <small class="sub">${esc(i.name)}</small></label>`).join('');
   $('#setInstr').innerHTML = chips('in', settings.instruments); $('#setAlertSym').innerHTML = chips('as', settings.alertSyms);
   $('#setSess').innerHTML = settings.sessions.map(s => `<div class="sess-row"><b>${esc(s.name)}</b><label>Window start<input type="time" name="${s.id}-start" value="${esc(s.start)}"></label><label>Window end<input type="time" name="${s.id}-end" value="${esc(s.end)}"></label><label>Range open<input type="time" name="${s.id}-open" value="${esc(s.open)}"></label></div>`).join('') + '<button class="btn ghost" type="button" id="resetSess">Reset to defaults</button>';
-  $('#setMute').innerHTML = DESKS.map(d => `<label><input type="checkbox" name="mute" value="${d.id}" ${settings.muted.includes(d.id) ? 'checked' : ''}> ${esc(d.name)}</label>`).join('');
+  $('#setMute').innerHTML = Object.values(WINGS).map(w => `<div class="mute-grp"><small>${esc(w.name)}</small>${DESKS.filter(d => d.wing === w.id).map(d => `<label><input type="checkbox" name="mute" value="${d.id}" ${settings.muted.includes(d.id) ? 'checked' : ''}> ${esc(d.name)}</label>`).join('')}</div>`).join('');
   $('#settings').showModal();
 }
 function saveSettings() {
@@ -655,6 +696,8 @@ document.addEventListener('click', e => {
   const ch = e.target.closest('#statusChip'); if (ch) { const pop = $('#chipPop'); pop.hidden = !pop.hidden; ch.setAttribute('aria-expanded', !pop.hidden); return; } else if (!e.target.closest('#chipPop')) $('#chipPop').hidden = true;
   const bl = e.target.closest('.floor-title p'); if (bl) { bl.classList.toggle('open'); return; }
   const vb = e.target.closest('[data-view]'); if (vb) { setFloorView(vb.dataset.view); updateFloor(false); return; }
+  const wb = e.target.closest('[data-wing]'); if (wb) { const w = WINGS[wb.dataset.wing]; setWing(w.floor, w.id); return; }
+  if (LG.leagueEvents(e)) return;
   const d3 = e.target.closest('[data-desk3]'); if (d3) { unlockAudio(); enterDesk(d3.dataset.desk3); return; }
   const so = e.target.closest('[data-solo]'); if (so) { if (so.dataset.solo === 'back') leaveDesk(); else stepDesk(so.dataset.solo === 'next' ? 1 : -1); return; }
   const t = e.target.closest('[data-go],[data-desk],[data-sig],[data-close],[data-copy],[data-open-desk],[data-bf],#toast');
@@ -721,17 +764,18 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && S.
 
 // ---------- v3 floors ----------
 function celebrateCar(name) { vpChime(); toast(`Milestone unlocked: ${name}!`, true); document.body.classList.add('confetti'); setTimeout(() => document.body.classList.remove('confetti'), 4000); }
-F.initFloors({ S, settings, store, go, toast, fmtP, when, status, symsOn, validity, planLine, celebrateCar,
+F.initFloors({ S, settings, store, go, toast, fmtP, when, status, symsOn, validity, planLine, celebrateCar, isLive: id => LG.isLive(id),
   onFocus: () => { badges(); S.built = null; }, onJournal: () => { badges(); LV.update(); if (S.scene === 'log') IN.renderLogExtra(); } });
 F.logEvents(); F.ceoEvents(); F.garageEvents(); F.dirEvents();
 LV.initLive({ S, settings, store, go, toast, fmtP, when, validity, notify, tone, vpChime, unlockAudio,
   onJournal: () => { badges(); if (S.scene === 'log') { F.renderLog(); IN.renderLogExtra(); } }, refreshView: () => { if (S.view) openView(S.view, true); },
   sessionNow: () => sessionAt(Date.now(), settings.sessions), renderRiskExtra: () => IN.renderRiskExtra(), renderMacroExtra: () => CX.render(), afterUpdate: () => IN.syncGarage() });
 CX.initContext({ S, fmtP, symsOn });
+LG.initLeague({ S, store, toast, rescore: () => rescore(), flowLive: () => false });
 IN.initInsight({ S, settings, store, toast, when, go, sessionNow: () => sessionAt(Date.now(), settings.sessions), focusActive: () => F.focusActive(), celebrateCar, refresh });
 
 // ---------- floor previews on the street ----------
-const TIP = { risk: 'Morgan guards your Lucid limits and locks the desk when one is hit.', macro: 'Nadia reads the day: news, regime, volatility, levels and cross-asset flow.', ph: 'Vivian calls only setups at 60%+ confidence with positive expectancy.', shot: 'Dominic: NQ and ES only, quant desks only.', ceo: 'Harper sets the session focus and runs your debriefs.', log: 'Quinn logs your trades and reviews the rights and wrongs.', lab: 'Six math-model desks from published research.', board: 'Every setup from every desk, live.', ict: 'Sweeps, structure, FVGs, Silver Bullet, SMT, A+.', quant: 'Turtle, trend, mean reversion, VWAP, ORB, pairs.', lobby: 'Enter the building.', dir: 'Search and filter everything.', garage: 'TLX, then the Mustang, then the M2 Competition.' };
+const TIP = { risk: 'Morgan guards your Lucid limits and locks the desk when one is hit.', macro: 'Nadia reads the day: news, regime, volatility, levels and cross-asset flow.', ph: 'Vivian calls only setups at 60%+ confidence with positive expectancy.', shot: 'Dominic: NQ and ES only, quant desks only.', ceo: 'Harper sets the session focus and runs your debriefs.', log: 'Quinn logs your trades and reviews the rights and wrongs.', lab: 'Math-model desks: published papers and adaptive models.', board: 'Every setup, the weekly desk league and the walk-forward check.', ict: 'Three rooms: liquidity, structure and blocks, time and bias.', quant: 'Six rooms: trend, reversion, session clock, calendar, cross-asset, order flow.', lobby: 'Enter the building.', dir: 'Search and filter everything.', garage: 'TLX, then the Mustang, then the M2 Competition.' };
 function tipStats(id) {
   const td = S.sigs.filter(s => ny(s.t).date === today());
   if (isDeskFloor(id)) { const ds = DESKS.filter(d => d.floor === id), n = td.filter(s => deskById[s.desk].floor === id).length, on = ds.filter(d => deskActive(d, settings)).length; return `<span>setups today</span> ${n} <span>desks live</span> ${on}/${ds.length}`; }
@@ -764,7 +808,7 @@ function cmdBuild(q) {
   add('Actions', '?', 'Ask Vivian', 'Why did the VP call or pass a setup?', () => { go('ph'); setTimeout(() => $('#ph [data-tab=ask]')?.click(), 900); }, 'analyst ai explain why');
   add('Actions', '⚙', 'Settings', 'Markets, sessions, notifications, data feed', openSettings, 'preferences');
   add('Actions', '⇅', S.floorView === 'plan' ? '3D floor view' : 'Overhead view', 'Switch how desk floors are drawn', () => { setFloorView(S.floorView === 'plan' ? '3d' : 'plan'); updateFloor(false); }, 'plan 3d');
-  for (const d of DESKS) add('Desks', LABEL[d.floor], `${d.analyst} · ${d.name}`, FLOORS.find(f => f.id === d.floor).name, () => { if (S.scene === d.floor) enterDesk(d.id); else { go(d.floor); setTimeout(() => enterDesk(d.id), 1800); } }, d.rule);
+  for (const d of DESKS) add('Desks', LABEL[d.floor], `${d.analyst} · ${d.name}`, `${FLOORS.find(f => f.id === d.floor).name} · ${WINGS[d.wing].name}${LG.isPaper(d.id) ? ' · paper' : ''}`, () => openDeskRoom(d.id), d.rule + ' ' + WINGS[d.wing].name);
   const sigs = toks.length ? S.sigs : S.sigs.filter(s => s.vp || s.sc);
   for (const s of sigs.slice(0, 400)) add('Setups', s.vp ? '★' : s.sc ? '◆' : '·', `${s.sym} ${s.dir} · ${deskById[s.desk].name}`, `${when(s.t)} · ${pct(s.conf)} · ${status(s)}`, () => openView({ type: 'sig', id: s.id }), `${s.vp ? 'vp call' : ''} ${s.sc ? 'shot caller' : ''}`);
   const perGrp = {}; return out.filter(x => (perGrp[x.grp] = (perGrp[x.grp] || 0) + 1) <= (toks.length ? 12 : 6));
@@ -806,7 +850,7 @@ requestAnimationFrame(frame);
 refresh();
 
 // ---------- iPhone: bottom tab bar, sheets, swipe between desks ----------
-const SHEET_FLOORS = [['ph', 'PH', 'VP office', 'Calls at 60%+'], ['macro', '9', 'Market room', 'News, regime, levels, macro'], ['risk', '8', 'Risk office', 'Lucid limits, desk lock, eval odds'], ['shot', '7', 'Shot Caller', 'NQ and ES, quant only'], ['ceo', '6', 'CEO office', 'Focus, plans, debriefs'], ['log', '5', 'Trade log', 'Log and review trades'], ['lab', '4', 'Research lab', 'Published math models'], ['board', '3', 'Trade board', 'Every setup'], ['ict', '2', 'ICT / SMC floor', 'Sweeps, FVG, Silver Bullet'], ['quant', '1', 'Quant floor', 'Trend, reversion, ORB, pairs'], ['lobby', 'G', 'Lobby', 'Building directory'], ['dir', 'B1', 'Directory', 'Search and filter'], ['garage', 'P', 'Garage', 'Your milestones']];
+const SHEET_FLOORS = [['ph', 'PH', 'VP office', 'Calls at 60%+'], ['macro', '9', 'Market room', 'News, regime, levels, macro'], ['risk', '8', 'Risk office', 'Lucid limits, desk lock, eval odds'], ['shot', '7', 'Shot Caller', 'NQ and ES, quant only'], ['ceo', '6', 'CEO office', 'Focus, plans, debriefs'], ['log', '5', 'Trade log', 'Log and review trades'], ['lab', '4', 'Research lab', 'Papers · adaptive models'], ['board', '3', 'Trade board', 'Setups · league · walk-forward'], ['ict', '2', 'ICT / SMC floor', 'Liquidity · structure · time'], ['quant', '1', 'Quant floor', '6 rooms, 31 desks'], ['lobby', 'G', 'Lobby', 'Building directory'], ['dir', 'B1', 'Directory', 'Search and filter'], ['garage', 'P', 'Garage', 'Your milestones']];
 function openSheet(kind) {
   let html = '';
   if (kind === 'floors') html = `<h3>Take the elevator</h3><ul class="sheet-list">${SHEET_FLOORS.map(([id, n, name, sub]) => `<li><button data-go="${id}" class="${S.scene === id ? 'on' : ''}"><span class="n">${n}</span><span><b>${name}</b><small>${sub}</small></span></button></li>`).join('')}</ul>`;

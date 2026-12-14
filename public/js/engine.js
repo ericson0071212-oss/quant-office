@@ -5,6 +5,8 @@ import { sessionAt, inWin, ny, marketOpen } from './time.js';
 import * as Q from './quant.js';
 import * as K from './ict.js';
 import * as M from './math.js';
+import * as Q2 from './qdesks.js';
+import * as K2 from './idesks.js';
 
 const MAXBARS = 48;
 
@@ -34,6 +36,7 @@ export function evaluate(s, b) {
   const L = s.dir === 'long' ? 1 : -1, risk = Math.abs(s.entry - s.stop);
   if (!(risk > 0)) return { status: 'open', r: 0 };
   let j = s.i + 1;
+  if (s.exitAt) return evalTimed(s, b, L, risk);
   if (s.type === 'limit') {
     let filled = -1;
     for (; j < Math.min(b.length, s.i + 13); j++) if (L > 0 ? b[j].l <= s.entry : b[j].h >= s.entry) { filled = j; break; }
@@ -50,7 +53,27 @@ export function evaluate(s, b) {
   return { status: 'timeout', r: L * (b[end - 1].c - s.entry) / risk };
 }
 
-export function runDesks(ctxs, settings) {
+// Trades with a clock exit (e.g. out at 16:00, or flat at tomorrow's 9:30): stop and TP1 still apply until then.
+function evalTimed(s, b, L, risk) {
+  const d0 = ny(s.t).date, { min, after } = s.exitAt;
+  let dd = after === 'same' ? d0 : after === 'next' ? null : after, start = s.i + 1;
+  if (s.type === 'limit') {
+    let f = -1; for (let q = start; q < Math.min(b.length, s.i + 13); q++) if (L > 0 ? b[q].l <= s.entry : b[q].h >= s.entry) { f = q; break; }
+    if (f < 0) return b.length - 1 < s.i + 12 ? { status: 'pending', r: 0 } : { status: 'unfilled', r: 0 };
+    start = f;
+  }
+  for (let q = start; q < b.length; q++) {
+    const n = ny(b[q].t);
+    if (dd == null && n.date > d0) dd = n.date;
+    if (dd != null && (n.date > dd || (n.date === dd && n.min >= min))) return { status: 'timeout', r: L * (b[q].o - s.entry) / risk, bars: q - s.i, timeExit: true };
+    if (L > 0 ? b[q].l <= s.stop : b[q].h >= s.stop) return { status: 'loss', r: -1, bars: q - s.i };
+    if (L > 0 ? b[q].h >= s.tp1 : b[q].l <= s.tp1) return { status: 'win', r: Math.abs(s.tp1 - s.entry) / risk, bars: q - s.i };
+  }
+  return { status: 'open', r: L * (b[b.length - 1].c - s.entry) / risk };
+}
+
+export function runDesks(ctxs, settings, extra = {}) {
+  const ev = extra.events || [], aux = extra.aux || null;
   const all = [];
   const on = s => settings.instruments.includes(s) && ctxs[s];
   for (const sym of INSTRUMENTS.map(x => x.sym)) {
@@ -60,7 +83,16 @@ export function runDesks(ctxs, settings) {
     const jobs = [['turtle', () => Q.turtle(c)], ['trend', () => Q.trend(c)], ['meanrev', () => Q.meanrev(c)], ['vwap', () => Q.vwapDesk(c)],
       ['orb', () => Q.orb(c)], ['sweep', () => K.sweep(c)], ['mss', () => K.mss(c)], ['fvg', () => K.fvg(c)],
       ['silver', () => K.silver(c, DESKS.find(d => d.id === 'silver'))], ['aplus', () => K.aplus(c, ref)],
-      ['oxford', () => M.oxford(c)], ['vratio', () => M.vratio(c)], ['intramom', () => M.intramom(c)], ['jumps', () => M.jumps(c)], ['react', () => M.react(c)]];
+      ['oxford', () => M.oxford(c)], ['vratio', () => M.vratio(c)], ['intramom', () => M.intramom(c)], ['jumps', () => M.jumps(c)], ['react', () => M.react(c)],
+      ['donchian', () => Q2.donchian(c)], ['keltner', () => Q2.keltner(c)], ['nr7', () => Q2.nr7(c)], ['heikin', () => Q2.heikin(c)],
+      ['gapfill', () => Q2.gapfill(c)], ['lunch', () => Q2.lunch(c)], ['avwap', () => Q2.avwap(c)], ['opex', () => Q2.opex(c)],
+      ['ib', () => Q2.ib(c)], ['drive', () => Q2.drive(c)], ['ldnclose', () => Q2.ldnclose(c)], ['power', () => Q2.power(c)], ['moc', () => Q2.moc(c)],
+      ['overnight', () => Q2.overnight(c)], ['tom', () => Q2.tom(c)], ['season', () => Q2.season(c)], ['eia', () => Q2.eia(c, ev)], ['news', () => Q2.news(c, ev)],
+      ['vixts', () => Q2.vixts(c, aux)], ['cugold', () => Q2.cugold(c, ctxs.HG, ctxs.GC)],
+      ['delta', () => Q2.delta(c)], ['absorb', () => Q2.absorb(c)], ['vprofile', () => Q2.vprofile(c)],
+      ['kalman', () => Q2.kalman(c)], ['hurst', () => Q2.hurst(c)],
+      ['judas', () => K2.judas(c)], ['gaps', () => K2.gaps(c)], ['void', () => K2.voids(c)], ['cbdr', () => K2.cbdr(c)],
+      ['breaker', () => K2.breaker(c)], ['macro', () => K2.macro(c)], ['po3', () => K2.po3(c)], ['quarter', () => K2.quarter(c)], ['bias', () => K2.bias(c)]];
     for (const [id, fn] of jobs) {
       try { all.push(...fn()); } catch (e) { console.error(id, sym, e); }
     }
@@ -71,6 +103,8 @@ export function runDesks(ctxs, settings) {
     try { all.push(...K.smt(ctxs[a], ctxs[b])); } catch (e) { console.error('smt', e); }
     try { all.push(...M.ou(ctxs[a], ctxs[b])); } catch (e) { console.error('ou', e); }
   }
+  if (on('GC') && ctxs.SI) try { all.push(...Q2.gsr(ctxs.GC, ctxs.SI)); } catch (e) { console.error('gsr', e); }
+  if (on('NQ') && ctxs.ES) try { all.push(...Q2.nqes(ctxs.NQ, ctxs.ES)); } catch (e) { console.error('nqes', e); }
   for (const s of all) {
     s.id = `${s.desk}|${s.sym}|${s.t}|${s.dir}${s.pair ? '|' + s.pair : ''}`;
     Object.assign(s, evaluate(s, ctxs[s.sym].b));
@@ -141,6 +175,7 @@ export function scoreAll(sigs, opts = {}) {
     let agree = 0, against = 0;
     for (const o of sigs) {
       if (o === s || o.sym !== s.sym || o.desk === s.desk || Math.abs(o.t - s.t) > 30 * 60e3 || o.t > s.t) continue;
+      if (opts.eligible && !opts.eligible(o)) continue; // paper desks don't vote
       if (o.dir === s.dir) agree++; else against++;
     }
     const gradeAdj = { 'A+': 0.06, A: 0.02, B: -0.08, Context: -0.05 }[s.grade] || 0;
@@ -151,6 +186,8 @@ export function scoreAll(sigs, opts = {}) {
     s.conf = conf; s.ev = conf * R1 - (1 - conf);
     s.confWhy = { n: ns, rate: ns ? ws / ns : null, nd, deskRate: nd ? wd / nd : null, agree, against, gradeAdj, regimeAdj }; s.regimeAdj = regimeAdj;
     s.vp = conf >= VP_THRESHOLD && s.ev > 0 && nd >= 5;
+    s.paper = !!(opts.eligible && !opts.eligible(s));
+    if (s.paper) s.vp = false;
   }
   // the VP calls one trade per market per 30 minutes: the first qualifying one
   const last = {};
@@ -172,11 +209,11 @@ export function shotCalls(sigs) {
   const asc = [...sigs].sort((a, b) => a.t - b.t), last = {};
   for (const s of asc) {
     s.sc = false;
-    if (!SC_SYMS.includes(s.sym) || !quant(s) || !(s.conf >= SC_THRESHOLD) || !(s.ev > 0) || (s.confWhy?.nd || 0) < 5) continue;
+    if (s.paper || !SC_SYMS.includes(s.sym) || !quant(s) || !(s.conf >= SC_THRESHOLD) || !(s.ev > 0) || (s.confWhy?.nd || 0) < 5) continue;
     let with_ = 0, against = 0;
     for (const o of asc) {
       if (o.t > s.t) break;
-      if (o === s || o.sym !== s.sym || !quant(o) || s.t - o.t > 60 * 60e3) continue;
+      if (o === s || o.paper || o.sym !== s.sym || !quant(o) || s.t - o.t > 60 * 60e3) continue;
       if (o.dir === s.dir) with_++; else against++;
     }
     if (against) continue;

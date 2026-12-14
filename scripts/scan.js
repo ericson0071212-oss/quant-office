@@ -59,7 +59,9 @@ events = [...events, ...fallbackEvents(now)].sort((a, b) => a.t - b.t);
 const nw = newsWindow(events, now, { before: 10, after: 10 });
 if (nw.active) { log('news pause:', nw.active.title); process.exit(0); }
 
-const sigs = shotCalls(scoreAll(runDesks(ctxs, settings), { adjust: s => regimeAdjust(s, ctxs[s.sym]) }));
+// New desks start on paper (two-week forward test) and never alert from here; promotions made in the app are per-browser.
+const paperDesk = Object.fromEntries(DESKS.map(d => [d.id, !!d.paper]));
+const sigs = shotCalls(scoreAll(runDesks(ctxs, settings, { events }), { eligible: s => !paperDesk[s.desk], adjust: s => regimeAdjust(s, ctxs[s.sym]) }));
 const validTo = s => s.t + (s.type === 'limit' ? 60 : 15) * 60e3 + 600e3;
 const fresh = sigs.filter(s => {
   const b = ctxs[s.sym]?.b; if (!b) return false;

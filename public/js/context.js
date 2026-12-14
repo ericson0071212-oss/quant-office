@@ -7,7 +7,7 @@ import { regimeAt, volForecast, keyLevels, inventory, tapeOf, sessionsOf } from 
 let A;
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const AUX = ['DXY', 'TNX', 'VIX', 'VXN'];
+const AUX = ['DXY', 'TNX', 'VIX', 'VXN', 'VIX3M'];
 const C = { aux: {}, at: 0, lvSym: 'NQ' };
 const RG_TXT = { trend: 'Trend day: price is travelling efficiently. Vivian adds weight to trend and breakout desks and trims mean-reversion desks.', range: 'Range day: quiet and two-sided. Vivian favours mean-reversion desks and trims breakouts.', chop: 'High-volatility chop: big swings, little progress. Vivian trims everyone, mean reversion most. Size down or sit out.', mixed: 'Mixed: no clear character yet. Desks are weighed on their records alone.' };
 
@@ -22,6 +22,7 @@ async function loadAux() {
   await Promise.all(AUX.map(async k => { try { const r = await fetch(`/api/bars?sym=${k}&interval=5m`); const j = await r.json(); if (r.ok && j.bars?.length) out[k] = j.bars.map(([t, o, h, l, c, v]) => ({ t, o, h, l, c, v })); } catch {} }));
   if (Object.keys(out).length) { C.aux = out; C.at = Date.now(); LV.setTape(tapeOf(out)); if (A.S.scene === 'macro') render(); }
 }
+export const auxData = () => C.aux;
 export const auxLast = k => C.aux[k]?.at(-1)?.c ?? null;
 
 function symCtx(sym) {
@@ -49,7 +50,7 @@ export function render() {
     <div class="big-lv"><div><small>Expected range</small><b>${pts(sym, x.vf.fc)}</b></div><div><small>Range so far (RTH)</small><b>${pts(sym, x.vf.sofar)}</b></div><div><small>Typical 5-min stop</small><b>${pts(sym, x.vf.stop)}</b></div><div><small>Typical target</small><b>${pts(sym, x.vf.target)}</b></div></div>
     <p class="sub">${x.vf.implied ? `Implied ${pts(sym, x.vf.implied)} from ${sym === 'NQ' && auxLast('VXN') != null ? 'VXN' : 'VIX'} ${x.iv?.toFixed(1)}, realised ATR ${pts(sym, x.vf.atr)}. ${x.vf.ratio > 1.15 ? 'Options expect more movement than recent days: widen stops, cut size.' : x.vf.ratio < 0.85 ? 'Options expect a calmer day than recent ones: tighter targets.' : 'Implied and realised agree.'}` : `ATR ${pts(sym, x.vf.atr)}; implied vol loads with the live feed.`} ${x.vf.used > 0.9 ? '<b>Most of today\'s expected range is already done: fade extremes, don\'t chase breakouts.</b>' : ''}</p>
     ${x.inv ? `<h4>Overnight inventory</h4><p>${esc(x.inv.read)}</p><p class="sub">Yesterday's value ${f(sym, x.inv.VAL)}–${f(sym, x.inv.VAH)}, POC ${f(sym, x.inv.POC)}, settle ${f(sym, x.inv.settle)}. ${Math.round(x.inv.longShare * 100)}% of overnight volume traded above the settle. Overnight range ${f(sym, x.inv.onLow)}–${f(sym, x.inv.onHigh)}.</p>` : '<p class="sub">Overnight inventory needs a full prior regular session in the loaded bars.</p>'}</section>`;
-  const tapeRows = tp ? [['DXY', 'Dollar index', 3], ['TNX', '10Y yield %', 3], ['VIX', 'VIX', 2], ['VXN', 'VXN (Nasdaq vol)', 2]].filter(([k]) => tp[k]).map(([k, n, dp]) => `<tr><td><b>${k}</b> <small class="sub">${n}</small></td><td class="n">${tp[k].last.toFixed(dp)}</td><td class="n ${tp[k].ch1h >= 0 ? 'pos' : 'neg'}">${k === 'TNX' ? `${(tp[k].ch1h * 100).toFixed(1)}bp` : `${(tp[k].pc1h * 100).toFixed(2)}%`}</td><td class="n ${tp[k].chDay >= 0 ? 'pos' : 'neg'}">${k === 'TNX' ? `${(tp[k].chDay * 100).toFixed(1)}bp` : `${(tp[k].pcDay * 100).toFixed(2)}%`}</td></tr>`).join('') : '';
+  const tapeRows = tp ? [['DXY', 'Dollar index', 3], ['TNX', '10Y yield %', 3], ['VIX', 'VIX', 2], ['VXN', 'VXN (Nasdaq vol)', 2], ['VIX3M', 'VIX 3-month', 2]].filter(([k]) => tp[k]).map(([k, n, dp]) => `<tr><td><b>${k}</b> <small class="sub">${n}</small></td><td class="n">${tp[k].last.toFixed(dp)}</td><td class="n ${tp[k].ch1h >= 0 ? 'pos' : 'neg'}">${k === 'TNX' ? `${(tp[k].ch1h * 100).toFixed(1)}bp` : `${(tp[k].pc1h * 100).toFixed(2)}%`}</td><td class="n ${tp[k].chDay >= 0 ? 'pos' : 'neg'}">${k === 'TNX' ? `${(tp[k].chDay * 100).toFixed(1)}bp` : `${(tp[k].pcDay * 100).toFixed(2)}%`}</td></tr>`).join('') : '';
   const cl = A.S.ctxs.CL; const clRow = cl ? (() => { const b = cl.b, last = b.at(-1), h = b.find(x => x.t >= last.t - 3600e3) || b[0]; return `<tr><td><b>CL</b> <small class="sub">Crude oil</small></td><td class="n">${last.c.toFixed(2)}</td><td class="n ${last.c >= h.c ? 'pos' : 'neg'}">${((last.c - h.c) / h.c * 100).toFixed(2)}%</td><td class="n">—</td></tr>`; })() : '';
   const day = $('#macroDay');
   if (day) day.innerHTML = `${block('NQ', nq)}${block('ES', es)}
