@@ -119,3 +119,14 @@ td.pos,b.pos,.pos{color:var(--long)}td.neg,b.neg,.neg{color:var(--short)}
 .ask-form{display:flex;gap:8px}.ask-form input{flex:1;background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:40px}
 .ask-sugg{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .road li.gap{color:var(--ink-2)}.road li.gap::before{background:none;border-style:dashed}
+
+/* Callout grades (A / B / C) and WATCH, quota meter */
+.tier{font:700 11px/1 var(--sans,inherit);padding:3px 7px;border-radius:5px;letter-spacing:.04em}
+.tier.tA{background:rgba(201,162,74,.22);color:var(--gold,#c9a24a)}
+.tier.tB{background:rgba(90,160,255,.18);color:#7fb3ff}
+.tier.tC{background:rgba(160,160,170,.18);color:var(--ink-2,#aaa)}
+.tier.tW{background:transparent;border:1px dashed currentColor;color:var(--ink-2,#aaa)}
+.tag.tf{font-size:10px;padding:1px 5px;border-radius:4px;background:rgba(255,255,255,.08)}
+.quota{display:flex;flex-direction:column;gap:6px;margin:4px 0 10px;font-size:13px}
+.quota .q-bar{height:6px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}
+.quota .q-bar i{display:block;height:100%;background:var(--gold,#c9a24a)}

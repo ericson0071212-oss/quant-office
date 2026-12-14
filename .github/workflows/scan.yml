@@ -1,12 +1,13 @@
 # Background alerts: scans the desks every 5 minutes in the session windows and pushes
-# VP / Shot Caller calls to your ntfy topic, so alerts arrive with the app closed.
+# A / B / C calls (and WATCH heads-ups from paper desks) to your ntfy topic, so alerts arrive with the app closed.
 # Turn it on by adding the repository secret NTFY_TOPIC (Settings → Secrets and variables → Actions)
 # with the same topic name you use in the app. Without it the job only logs what it would send.
-# Optional repository variables: ALERT_SYMS (default NQ,ES,GC,SI), NOTIFY_LEVEL (vp | vpsc | all), RISK_USD (default 250).
+# Optional repository variables: ALERT_SYMS (default NQ,ES,YM,RTY,GC,SI,CL), NOTIFY_LEVEL (tiered | vp | vpsc | all, default tiered),
+# RISK_USD (default 250, B calls use half and C calls a quarter), WATCH_ALERTS (on | off, default on).
 name: Background alerts
 on:
   schedule:
-    - cron: '*/5 0-4,6-10,12-16 * * 1-5'
+    - cron: '*/5 0-4,6-21 * * 1-5'
   workflow_dispatch:
 jobs:
   scan:
@@ -23,3 +24,4 @@ jobs:
           ALERT_SYMS: ${{ vars.ALERT_SYMS }}
           NOTIFY_LEVEL: ${{ vars.NOTIFY_LEVEL }}
           RISK_USD: ${{ vars.RISK_USD }}
+          WATCH_ALERTS: ${{ vars.WATCH_ALERTS }}

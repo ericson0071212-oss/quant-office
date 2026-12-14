@@ -12,7 +12,7 @@ const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const usd = v => (v < 0 ? '−$' : '$') + Math.abs(Math.round(v)).toLocaleString();
 const trades = () => A.store.get('trades', []);
-const rules = () => ({ risk: 250, dailyLoss: 500, maxTrades: 3, minRR: 1.5, ...A.store.get('rules', {}) });
+const rules = () => ({ risk: 250, dailyLoss: 500, maxTrades: 6, minRR: 1.5, ...A.store.get('rules', {}) });
 
 // ---------- 47. Mentor mode: the concept behind each setup in two lines ----------
 export const mentorOn = () => A?.settings.mentor !== false;

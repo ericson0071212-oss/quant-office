@@ -28,7 +28,7 @@
   <div class="chip-wrap"><button class="status-chip" id="statusChip" aria-expanded="false"><i class="sdot"></i><span id="chipTxt">Loading…</span></button><div class="chip-pop" id="chipPop" hidden><div><small>Market</small><span class="pill" id="mkt">Market</span></div><div><small>Data</small><span class="pill" id="feed">Loading data…</span></div><div><small>Session</small><span class="pill sess" id="sessPill"></span></div></div></div>
   <div class="hud-actions">
     <button class="btn ghost cmdbtn" id="cmdBtn" aria-label="Search and jump (Ctrl K)">Search <kbd>Ctrl K</kbd></button>
-    <button class="btn vpbtn" data-go="ph" title="VP calls today"><span>VP calls</span><b id="vpCount">0</b></button>
+    <button class="btn vpbtn" data-go="ph" title="A, B and C calls today"><span>Calls</span><b id="vpCount">0</b></button>
     <button class="btn" id="bellBtn" aria-pressed="false">Alerts off</button>
     <button class="btn ghost" id="setBtn" aria-label="Settings">Settings</button>
   </div>
@@ -91,7 +91,7 @@
     </div>
     <div class="tabbed" data-tabkey="board"><div class="tabs" role="tablist" data-tabkey="board"><button role="tab" data-tab="setups" aria-selected="true">Setups</button><button role="tab" data-tab="league" aria-selected="false">League</button><button role="tab" data-tab="walk" aria-selected="false">Walk-forward</button></div>
     <div class="tabp" data-pane="setups">
-    <div class="seg" id="boardFilter"><button data-bf="all" aria-pressed="true">All live</button><button data-bf="vp" aria-pressed="false">VP calls</button><button data-bf="quant" aria-pressed="false">Quant</button><button data-bf="ict" aria-pressed="false">ICT / SMC</button><button data-bf="lab" aria-pressed="false">Research lab</button><button data-bf="sc" aria-pressed="false">Shot Caller</button><button data-bf="focus" aria-pressed="false">On focus</button><button data-bf="paper" aria-pressed="false">Paper desks</button></div>
+    <div class="seg" id="boardFilter"><button data-bf="all" aria-pressed="true">All live</button><button data-bf="vp" aria-pressed="false">Calls (A/B/C)</button><button data-bf="quant" aria-pressed="false">Quant</button><button data-bf="ict" aria-pressed="false">ICT / SMC</button><button data-bf="lab" aria-pressed="false">Research lab</button><button data-bf="sc" aria-pressed="false">Shot Caller</button><button data-bf="focus" aria-pressed="false">On focus</button><button data-bf="paper" aria-pressed="false">Paper desks</button></div>
     <div class="board-grid">
       <section class="wallboard"><ol class="tiles" id="tiles"></ol><button class="more" data-more="tiles">Show more</button></section>
       <details class="heat"><summary><h3>Desk heat map</h3><small>how close each desk is to firing, live</small></summary><div id="heat"></div></details>
@@ -114,14 +114,16 @@
       </div>
     </div>
     <div class="vp-panels one">
-      <section class="vp-calls tabbed" data-tabkey="vp"><div class="vp-head"><h2>Take these trades</h2><div class="vp-record" id="vpRecord"></div></div>
-        <div class="tabs" role="tablist" data-tabkey="vp"><button role="tab" data-tab="now" aria-selected="true">Now</button><button role="tab" data-tab="hist" aria-selected="false">History</button><button role="tab" data-tab="passed" aria-selected="false">Passed</button><button role="tab" data-tab="how" aria-selected="false">How Vivian decides</button><button role="tab" data-tab="ask" aria-selected="false">Ask</button></div>
+      <section class="vp-calls tabbed" data-tabkey="vp"><div class="vp-head"><h2>Take these trades</h2><div class="vp-record" id="vpRecord"></div></div><div class="quota" id="vpQuota"></div>
+        <div class="tabs" role="tablist" data-tabkey="vp"><button role="tab" data-tab="now" aria-selected="true">Now</button><button role="tab" data-tab="hist" aria-selected="false">History</button><button role="tab" data-tab="passed" aria-selected="false">Passed</button><button role="tab" data-tab="tiers" aria-selected="false">Tiers</button><button role="tab" data-tab="how" aria-selected="false">How Vivian decides</button><button role="tab" data-tab="ask" aria-selected="false">Ask</button></div>
         <div class="tabp" data-pane="now"><ol id="vpCalls"></ol></div>
         <div class="tabp" data-pane="hist" hidden><ol id="vpHist"></ol></div>
         <div class="tabp" data-pane="passed" hidden><ol id="vpPassed"></ol></div>
+        <div class="tabp" data-pane="tiers" hidden><div id="vpTiers"></div></div>
         <div class="tabp" data-pane="ask" hidden><div id="vpAsk"></div></div>
         <div class="tabp" data-pane="how" hidden><div class="explain"><p class="lede">Vivian calls a setup only when its estimated chance of reaching TP1 before the stop is 60% or more and its expected value is positive.</p>
           <ol class="steps"><li>She looks only at setups from that desk that had already finished before this one fired, so there is no peeking.</li><li>She weighs the desk's record on this market against its record everywhere, starting from a cautious 40% baseline.</li><li>She adds a little when other desks agree on the same market within 30 minutes, and subtracts when they disagree. A+ and A grades add a touch; B grades subtract.</li><li>She calls at most one trade per market every 30 minutes.</li></ol>
+          <p><b>Call grades.</b> A calls (60%+, or a Shot Caller call) are full size. B calls (50–59% with positive expectancy and at least 5 earlier setups from that desk) are half size. If you have fewer than your daily quota by 11:00 NY, she fills the rest with the best setups available (45%+, positive expectancy), labelled C and sized at a quarter. Each grade keeps its own record in the Tiers tab. B or C switches itself off once it has 15 results with a negative average, and comes back on when the record turns positive.</p>
           <p class="sub">These are estimates from the last five days, not guarantees. Always confirm on your broker's real-time chart.</p></div></div>
       </section>
     </div>
@@ -250,7 +252,7 @@
 <nav class="tabbar" id="tabbar" aria-label="Main">
   <button data-go="lobby" data-tb="lobby"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11"/><path d="M10 20v-6h4v6"/></svg><span>Lobby</span></button>
   <button data-sheet="floors" data-tb="floors"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/></svg><span>Floors</span></button>
-  <button data-go="ph" data-tb="ph"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg><span>VP calls</span><b class="tb-badge" id="tbVp"></b></button>
+  <button data-go="ph" data-tb="ph"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></svg><span>Calls</span><b class="tb-badge" id="tbVp"></b></button>
   <button data-go="log" data-tb="log"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l3 3v15H6z"/><path d="M9 10h6M9 14h6M9 18h4"/></svg><span>Trade log</span></button>
   <button data-sheet="more" data-tb="more"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><span>More</span></button>
 </nav>
@@ -270,9 +272,16 @@
   <form method="dialog" id="setForm">
     <h2>Settings</h2>
     <fieldset><legend>Notify me about</legend>
+      <label class="row"><input type="radio" name="notifyLevel" value="tiered"> A, B and C calls: VP and Shot Caller (full size), 50–59% B calls (half size), quota fills (quarter size)</label>
       <label class="row"><input type="radio" name="notifyLevel" value="vp"> VP calls only (60%+ confidence)</label>
       <label class="row"><input type="radio" name="notifyLevel" value="vpsc"> VP calls and Shot Caller calls (NQ and ES)</label>
       <label class="row"><input type="radio" name="notifyLevel" value="all"> Every setup from every desk</label>
+      <label class="row"><input type="checkbox" name="watchAlerts"> WATCH alerts from desks still on paper (heads-up only, no size)</label>
+      <label class="row"><input type="checkbox" name="ltf"> Run the ICT entry desks on 1-minute and 3-minute charts too (NQ and ES)</label>
+      <label class="stack">Daily call quota
+        <input name="quota" type="number" min="0" max="12" step="1" inputmode="numeric">
+        <small>If you have fewer calls than this by 11:00 NY, Vivian fills the rest with the best setups available (45%+, positive expectancy), labelled C and sized at a quarter. 0 turns it off.</small>
+      </label>
     </fieldset>
     <fieldset><legend>How</legend>
       <label class="row"><input type="checkbox" name="sound"> Sound</label>

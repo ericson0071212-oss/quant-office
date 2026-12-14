@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "test": "node test/run.js && node test/edge.js"
+    "test": "node test/run.js && node test/edge.js && node test/callouts.js"
   },
   "engines": {
     "node": ">=18"

@@ -4,7 +4,7 @@ import { INSTR, INSTRUMENTS, DESKS } from './config.js';
 import { ny, sessionAt, hhmm } from './time.js';
 
 const MICRO = Object.fromEntries(INSTRUMENTS.map(i => [i.micro, i.sym]));
-export const DEFAULT_RULES = { risk: 250, dailyLoss: 500, maxTrades: 3, minRR: 1.5 };
+export const DEFAULT_RULES = { risk: 250, dailyLoss: 500, maxTrades: 6, minRR: 1.5 };
 const deskName = id => DESKS.find(d => d.id === id)?.name || id;
 
 export function pointValue(t) { const i = INSTR[t.sym]; return t.micro ? i.mpv : i.pv; }

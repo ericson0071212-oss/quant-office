@@ -13,7 +13,7 @@ const usd = v => v == null || !isFinite(v) ? '—' : (v < 0 ? '−$' : '$') + Ma
 const pct = x => x == null ? '—' : Math.round(x * 100) + '%';
 const rTxt = r => r == null || !isFinite(r) ? '—' : (r >= 0 ? '+' : '') + r.toFixed(2) + 'R';
 const deskById = Object.fromEntries(DESKS.map(d => [d.id, d]));
-const deskName = id => id === '★vp' ? 'VP calls (Vivian)' : id === '◆sc' ? 'Shot Caller (Dominic)' : id === 'vp' ? 'VP calls' : id === 'sc' ? 'Shot Caller calls' : id === 'own' ? 'Your own idea' : deskById[id]?.name || id;
+const deskName = id => id === '●A' ? 'A calls (full size)' : id === '●B' ? 'B calls (half size)' : id === '●C' ? 'C calls, quota fill (quarter size)' : id === '★vp' ? 'VP calls (Vivian)' : id === '◆sc' ? 'Shot Caller (Dominic)' : id === 'vp' ? 'VP calls' : id === 'sc' ? 'Shot Caller calls' : id === 'own' ? 'Your own idea' : deskById[id]?.name || id;
 const trades = () => A.store.get('trades', []);
 const fees = () => LV.evalCfg().fees || 0;
 const bar = (v, max, cls = '') => `<span class="hbar ${cls}"><i style="width:${Math.max(2, Math.min(100, Math.abs(v) / (max || 1) * 100)).toFixed(0)}%"></i></span>`;
@@ -25,7 +25,7 @@ export function renderLogExtra() {
   if (!$('#tlScore')) return;
   const sc = scorecard(A.S.sigs), sess = A.settings.sessions.map(s => s.name);
   const cell = c => c && c.n ? `<td class="n ${c.R >= 0 ? 'pos' : 'neg'}">${pct(c.w / c.n)} · ${rTxt(c.R / c.n)}<small>${c.n}</small></td>` : '<td class="n sub">—</td>';
-  $('#tlScore').innerHTML = `<p class="sub">Every desk's replayed setups over the loaded five days: hit rate to TP1 · average R, by session. Sorted best first. Use it to see which desks actually earn, and when.</p>
+  $('#tlScore').innerHTML = `<p class="sub">Every desk's replayed setups over the loaded five days: hit rate to TP1 · average R, by session. Grade rows (A, B, C calls) show whether the extra calls pay; B and C switch themselves off when they don't (VP office, Tiers tab). Sorted best first. Use it to see which desks actually earn, and when.</p>
     <div class="scroll"><table class="score"><thead><tr><th>Desk</th><th class="n">All</th>${sess.map(s => `<th class="n">${esc(s.replace(' open', ''))}</th>`).join('')}</tr></thead><tbody>
     ${sc.map(r => `<tr class="${r.desk.length < 3 ? 'hl' : ''}"><td><b>${esc(deskName(r.desk))}</b></td>${cell(r.all)}${sess.map(s => cell(r.by[s])).join('')}</tr>`).join('') || '<tr><td colspan="5" class="empty">No finished setups yet.</td></tr>'}</tbody></table></div>`;
   const em = LV.edgeNow();
@@ -50,7 +50,7 @@ function sessionKey() {
 }
 export function checkinToday() { return A.store.get('checkin', {})[tradingDay(Date.now())] || null; }
 function checklistItems() {
-  const ev = LV.evalNow(), r = { risk: 250, maxTrades: 3, dailyLoss: 500, ...A.store.get('rules', {}) }, nw = newsWindow(LV.calendar().events, Date.now());
+  const ev = LV.evalNow(), r = { risk: 250, maxTrades: 6, dailyLoss: 500, ...A.store.get('rules', {}) }, nw = newsWindow(LV.calendar().events, Date.now());
   const ci = checkinToday(), focus = A.focusActive(), { s } = sessionKey();
   const nq = A.S.ctxs.NQ, rg = nq ? regimeAt(nq.b, nq.b.length - 1) : null;
   const sample = { sym: 'NQ', dir: 'long', entry: 100, stop: 100 - 25, tp1: 150 };

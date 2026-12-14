@@ -23,8 +23,8 @@ function sessionBoost(t) {
   if (m >= 570 && m < 660) return 2.2; if (m >= 180 && m < 300) return 1.6; if (m >= 1200 && m < 1320) return 1.3; return 0.8;
 }
 export function demoBars(sym, interval, now = Date.now()) {
-  const step = interval === '1d' ? 86400e3 : 5 * 60e3;
-  const n = interval === '1d' ? 130 : 5 * 288;
+  const step = interval === '1d' ? 86400e3 : interval === '1m' ? 60e3 : 5 * 60e3;
+  const n = interval === '1d' ? 130 : interval === '1m' ? 2 * 1440 : 5 * 288;
   const end = Math.floor(now / step) * step;
   const out = [];
   let p = BASE[sym], drift = 0;
@@ -34,7 +34,7 @@ export function demoBars(sym, interval, now = Date.now()) {
     const t = end - k * step;
     if (interval !== '1d' && !marketOpen(t)) continue;
     const slot = Math.floor(t / step);
-    const vol = VOL[sym] * (interval === '1d' ? 12 : sessionBoost(t));
+    const vol = VOL[sym] * (interval === '1d' ? 12 : sessionBoost(t)) * (interval === '1m' ? 0.45 : 1);
     if (slot % 48 === 0) drift = (rnd(slot * 31 + GROUP[sym]) - 0.5) * 0.6; // regime shifts give trends
     const common = gauss(slot * 13 + GROUP[sym] * 1000), own = gauss(slot * 17 + si * 7919);
     const ret = vol * (0.8 * common + 0.6 * own + drift);

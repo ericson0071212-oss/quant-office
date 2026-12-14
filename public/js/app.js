@@ -8,6 +8,7 @@ import { personSVG, topPerson } from './people.js';
 import { buildingSVG, lobbySVG, windowStrip, skyAt, planSVG, floor3dSVG, SCREENS } from './scenes.js';
 import * as F from './floors.js';
 import { shotCalls } from './engine.js';
+import * as CO from './callouts.js';
 import { prep } from './ict.js';
 import { DEEP } from './deep.js';
 import { DEEP2 } from './deep2.js';
@@ -26,9 +27,22 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('qo.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('qo.' + k, JSON.stringify(v)); } catch {} },
 };
-const DEF = { mode: 'live', instruments: INSTRUMENTS.map(i => i.sym), sessions: DEFAULT_SESSIONS, sound: true, notify: true, ntfy: '', muted: [], alertSyms: ['NQ', 'ES', 'GC', 'SI'], notifyLevel: 'vpsc', focusOnly: true, mentor: true };
+const DEF = { mode: 'live', instruments: INSTRUMENTS.map(i => i.sym), sessions: DEFAULT_SESSIONS, sound: true, notify: true, ntfy: '', muted: [], alertSyms: ['NQ', 'ES', 'YM', 'RTY', 'GC', 'SI', 'CL'], notifyLevel: 'tiered', focusOnly: true, mentor: true, watchAlerts: true, ltf: true, quota: CO.QUOTA.n };
 const settings = { ...DEF, ...store.get('settings', {}) };
+// Callouts plan (Dec 14): bring saved settings onto the new defaults once.
+if (!(settings.calloutsV >= 1)) {
+  settings.alertSyms = [...new Set([...(settings.alertSyms || []), 'YM', 'RTY', 'GC', 'CL'])];
+  const ids = new Set(settings.sessions.map(x => x.id));
+  settings.sessions = [...settings.sessions, ...DEFAULT_SESSIONS.filter(x => !ids.has(x.id)).map(x => ({ ...x }))];
+  if (['vp', 'vpsc'].includes(settings.notifyLevel)) settings.notifyLevel = 'tiered';
+  settings.calloutsV = 1; store.set('settings', settings);
+  const lc = store.get('liveCfg', null); if (lc && lc.before === 10 && lc.after === 10) store.set('liveCfg', { ...lc, before: 5, after: 5 });
+  const ru = store.get('rules', null); if (ru && +ru.maxTrades < 5) store.set('rules', { ...ru, maxTrades: 6 });
+}
 const deskById = Object.fromEntries(DESKS.map(d => [d.id, d]));
+const called = s => !!s.tier && !s.tierOff; // an A, B or C call
+const tierBadge = s => called(s) ? `<span class="tier t${s.tier}" title="${esc(CO.TIERS[s.tier].long)}">${s.tier}</span>` : s.watch ? '<span class="tier tW" title="Paper desk: heads-up only">WATCH</span>' : '';
+const tfBadge = s => s.tf ? `<span class="tag tf">${s.tf}</span>` : '';
 const ORDER = ['garage', 'dir', 'lobby', 'quant', 'ict', 'board', 'lab', 'log', 'ceo', 'shot', 'risk', 'macro', 'ph'];
 const SCENES = ['street', ...ORDER];
 const LABEL = { garage: 'P', dir: 'B1', lobby: 'G', quant: '1', ict: '2', board: '3', lab: '4', log: '5', ceo: '6', shot: '7', risk: '8', macro: '9', ph: 'PH' };
@@ -105,7 +119,7 @@ function renderStreet() {
   if (!$('#cityWrap').firstChild || S.skyName !== skyAt().name) { $('#cityWrap').innerHTML = buildingSVG(); S.skyName = skyAt().name; setTickers(); }
   const d = today(), td = S.sigs.filter(s => ny(s.t).date === d);
   const on = DESKS.filter(x => deskActive(x, settings)).length;
-  $('#streetStats').innerHTML = `<div><b>${td.length}</b><small>setups today</small></div><div><b style="color:var(--gold)">${td.filter(s => s.vp).length}</b><small>VP calls today</small></div>`;
+  $('#streetStats').innerHTML = `<div><b>${td.length}</b><small>setups today</small></div><div><b style="color:var(--gold)">${td.filter(called).length}</b><small>calls today</small></div>`;
   const recent = Date.now() - 20 * 60e3 - (S.delay || 600) * 1000;
   for (const f of DESK_FLOORS) $(`.fband[data-go=${f}]`)?.classList.toggle('alarmed', S.sigs.some(s => deskById[s.desk].floor === f && s.t > recent));
   $('.fband[data-go=shot]')?.classList.toggle('alarmed', S.sigs.some(s => s.sc && s.t > recent));
@@ -118,7 +132,7 @@ function renderLobby() {
   if (!$('#lobbyArt').firstChild) $('#lobbyArt').innerHTML = lobbySVG();
   const d = today(), td = S.sigs.filter(s => ny(s.t).date === d);
   const cnt = f => td.filter(s => deskById[s.desk].floor === f).length;
-  const extra = { ph: `${td.filter(s => s.vp).length} calls today`, shot: `${td.filter(s => s.sc).length} calls today`, ceo: F.focusActive() ? 'focus set' : 'no focus yet', log: `${F.J.trades().length} trades`, lab: `${cnt('lab')} setups`, board: `${td.length} posted`, ict: `${cnt('ict')} setups`, quant: `${cnt('quant')} setups`, dir: 'search', garage: '' };
+  const extra = { ph: `${td.filter(called).length} calls today`, shot: `${td.filter(s => s.sc).length} calls today`, ceo: F.focusActive() ? 'focus set' : 'no focus yet', log: `${F.J.trades().length} trades`, lab: `${cnt('lab')} setups`, board: `${td.length} posted`, ict: `${cnt('ict')} setups`, quant: `${cnt('quant')} setups`, dir: 'search', garage: '' };
   const byId = Object.fromEntries(F.LEVELS.map(x => [x[0], x]));
   const DEPTS = [['Decisions', ['ph', 'shot']], ['Trading desks', ['quant', 'ict', 'lab']], ['Desk performance', ['board']], ['Markets', ['macro']], ['Your desk', ['ceo', 'log', 'risk', 'garage']], ['Find anything', ['dir']]];
   const lb = $('#lobbyBoard');
@@ -330,14 +344,14 @@ function tileHTML(s) {
   const lv = s.zPath ? [['Pair', s.pair], ['Entry', fmtP(s.sym, s.entry)], [s.desk === 'ou' ? 's' : 'z', s.zEntry.toFixed(2)], ['Exit', `${s.desk === 'ou' ? 's' : 'z'} ${s.zExit ?? 0}`]] :
     [[s.type === 'limit' ? 'Limit' : 'Entry', fmtP(s.sym, s.entry)], ['Stop', fmtP(s.sym, s.stop)], ['TP1', fmtP(s.sym, s.tp1)], ['TP2', fmtP(s.sym, s.tp2)]];
   return `<li class="tile ${s.vp ? 'vp' : ''} ${s.paper ? 'paper' : ''} ${S.fresh.has(s.id) ? 'fresh' : ''}" data-sig="${esc(s.id)}" tabindex="0">
-    <div class="tt"><span class="dir ${s.dir}">${s.dir}</span><span class="sym">${esc(s.sym)}</span>${s.paper ? '<span class="tag paper">paper</span>' : ''}${s.grade ? `<span class="grade">${esc(s.grade)}</span>` : ''}<span class="conf ${s.vp ? 'hi' : ''}">${pct(s.conf)}${s.vp ? ' ★VP' : ''}${s.sc ? ' ◆SC' : ''}</span>${F.onFocus(s) ? '<span class="fbadge">FOCUS</span>' : ''}<span class="tm">${when(s.t)}</span></div>
+    <div class="tt"><span class="dir ${s.dir}">${s.dir}</span><span class="sym">${esc(s.sym)}</span>${tierBadge(s)}${tfBadge(s)}${s.paper ? '<span class="tag paper">paper</span>' : ''}${s.grade ? `<span class="grade">${esc(s.grade)}</span>` : ''}<span class="conf ${s.vp ? 'hi' : ''}">${pct(s.conf)}${s.vp ? ' ★VP' : ''}${s.sc ? ' ◆SC' : ''}</span>${F.onFocus(s) ? '<span class="fbadge">FOCUS</span>' : ''}<span class="tm">${when(s.t)}</span></div>
     <div class="who">${esc(d.analyst)} · ${esc(d.name)} <small class="sub">${esc(WINGS[d.wing]?.name || '')}</small> · <span class="st ${s.status}">${esc(status(s))}</span></div>
     <div class="lv">${lv.map(([k, v]) => `<div><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</div></li>`;
 }
 function renderBoard() {
   $$('#boardFilter button').forEach(b => b.setAttribute('aria-pressed', b.dataset.bf === S.boardFilter));
   const f = S.boardFilter;
-  const list = S.sigs.filter(s => f === 'paper' ? s.paper : !s.paper && (f === 'all' || (f === 'vp' ? s.vp : f === 'sc' ? s.sc : f === 'focus' ? F.onFocus(s) : deskById[s.desk].floor === f))).slice(0, S.more.tiles ? 120 : 24);
+  const list = S.sigs.filter(s => f === 'paper' ? s.paper : !s.paper && (f === 'all' || (f === 'vp' ? called(s) : f === 'sc' ? s.sc : f === 'focus' ? F.onFocus(s) : deskById[s.desk].floor === f))).slice(0, S.more.tiles ? 120 : 24);
   $('#tiles').innerHTML = list.map(tileHTML).join('') || '<li class="empty">No setups in the loaded data yet.</li>';
   renderHeat(); LG.renderLeague(); LG.renderWalk();
 }
@@ -360,23 +374,24 @@ function renderHeat() {
 function validity(s) { return s.t + (s.type === 'limit' ? 60 : 15) * 60e3 + (S.delay || 600) * 1000; }
 function renderVP() {
   if (!$('#vpPerson').firstChild) { $('#vpPerson').innerHTML = personSVG('Vivian'); $('#vpWindow').innerHTML = windowStrip('vp'); }
-  const allCalls = [...S.extraCalls, ...S.sigs.filter(s => s.vp)];
+  const allCalls = [...S.extraCalls, ...S.sigs.filter(called)];
   const now = Date.now();
   const isLive = s => now < validity(s) && ['pending', 'open'].includes(s.status);
   const callHTML = s => {
     const live = now < validity(s) && ['pending', 'open'].includes(s.status), i = INSTR[s.sym], risk = s.zPath ? null : Math.abs(s.entry - s.stop);
     const plan = planLine(s), lk = LV.locked(), ch = live ? LV.chaseState(s) : { state: 'ok' }, gone = ch.state === 'missed';
     return `<li class="call ${S.fresh.has(s.id) ? 'fresh' : ''} ${live && !gone && !lk ? '' : 'done'} ${gone ? 'missed' : ''}" data-sig="${esc(s.id)}" tabindex="0">
-      <div class="ct"><span class="dir ${s.dir}">${s.dir}</span><span class="sym">${esc(s.sym)}</span>${s.grade ? `<span class="grade">${esc(s.grade)}</span>` : ''}<span class="big">${pct(s.conf)}</span>${F.onFocus(s) ? '<span class="fbadge">FOCUS</span>' : ''}<span class="st ${live && !gone && !lk ? 'open' : s.status}">${live ? (lk ? 'DESK LOCKED' : gone ? "MISSED IT · DON'T CHASE" : 'TAKE IT NOW · valid to ' + hhmm(validity(s))) : esc(status(s))}</span><span class="tm" style="margin-left:auto;color:var(--ink-2)">${when(s.t)}</span></div>
+      <div class="ct"><span class="dir ${s.dir}">${s.dir}</span><span class="sym">${esc(s.sym)}</span>${tierBadge(s)}${tfBadge(s)}${s.grade ? `<span class="grade">${esc(s.grade)}</span>` : ''}<span class="big">${pct(s.conf)}</span>${F.onFocus(s) ? '<span class="fbadge">FOCUS</span>' : ''}<span class="st ${live && !gone && !lk ? 'open' : s.status}">${live ? (lk ? 'DESK LOCKED' : gone ? "MISSED IT · DON'T CHASE" : 'TAKE IT NOW · valid to ' + hhmm(validity(s))) : esc(status(s))}</span><span class="tm" style="margin-left:auto;color:var(--ink-2)">${when(s.t)}</span></div>
       <p class="say">${s.test ? '<b>Test call.</b> ' : ''}${live ? 'Take it: ' : ''}${plan}</p>
       <small class="sub">${esc(deskById[s.desk].analyst)} (${esc(deskById[s.desk].name)}) · ${confLine(s)}</small></li>`;
   };
   const liveC = allCalls.filter(isLive), recent = allCalls.filter(s => !isLive(s));
-  $('#vpCalls').innerHTML = (liveC.length ? liveC.map(callHTML).join('') : `<li class="quiet"><b>No live call right now.</b><span>Vivian is reviewing every setup the desks send up and will call you the moment one reaches 60%.</span></li>`) + (recent.length ? `<li class="subhead">Most recent</li>` + recent.slice(0, 2).map(callHTML).join('') : '');
+  $('#vpCalls').innerHTML = (liveC.length ? liveC.map(callHTML).join('') : `<li class="quiet"><b>No live call right now.</b><span>Vivian is reviewing every setup the desks send up. A calls need 60%, B calls 50%, and after 11:00 she fills your quota from the best setups left.</span></li>`) + (recent.length ? `<li class="subhead">Most recent</li>` + recent.slice(0, 2).map(callHTML).join('') : '');
   $('#vpHist').innerHTML = recent.slice(0, 40).map(callHTML).join('') || '<li class="empty">No calls yet.</li>';
-  const passed = S.sigs.filter(s => !s.vp).slice(0, 10);
-  $('#vpPassed').innerHTML = passed.map(s => `<li data-sig="${esc(s.id)}"><span class="dir ${s.dir}">${s.dir}</span><b>${esc(s.sym)}</b> ${esc(deskById[s.desk].name)} <span class="conf">${pct(s.conf)}</span><span style="color:var(--ink-2)">${when(s.t)} · ${s.vpDup ? 'already called this market' : s.ev <= 0 ? 'negative expectancy' : 'below 60%'}</span></li>`).join('') || '<li class="empty">Nothing reviewed yet.</li>';
-  const res = S.sigs.filter(s => s.vp && ['win', 'loss', 'timeout'].includes(s.status));
+  const passed = S.sigs.filter(s => !called(s)).slice(0, 10);
+  $('#vpPassed').innerHTML = passed.map(s => `<li data-sig="${esc(s.id)}"><span class="dir ${s.dir}">${s.dir}</span><b>${esc(s.sym)}</b> ${esc(deskById[s.desk].name)} <span class="conf">${pct(s.conf)}</span><span style="color:var(--ink-2)">${when(s.t)} · ${s.paper ? 'paper desk' + (s.watch ? ', sent as WATCH' : '') : s.tierOff ? `${s.tier} calls are switched off (losing record)` : s.vpDup ? 'already called this market' : s.ev <= 0 ? 'negative expectancy' : (s.confWhy?.nd || 0) < 5 ? 'desk has too short a record' : s.conf < 0.45 ? 'below 45%' : s.conf < 0.5 ? 'below 50% (quota full or before 11:00)' : 'market already called in the last 30 min'}</span></li>`).join('') || '<li class="empty">Nothing reviewed yet.</li>';
+  const res = S.sigs.filter(s => called(s) && ['win', 'loss', 'timeout'].includes(s.status));
+  renderQuota(); renderTiers();
   const w = res.filter(s => s.status === 'win').length, r = res.reduce((a, s) => a + s.r, 0);
   $('#vpRecord').innerHTML = `<div><b>${res.length}</b><small>calls resolved</small></div><div><b>${res.length ? pct(w / res.length) : '—'}</b><small>hit TP1 first</small></div><div><b>${res.length ? rTxt(r / res.length) : '—'}</b><small>avg per call</small></div>`;
   IN.renderAsk();
@@ -388,6 +403,22 @@ function planLine(s) {
   const risk = Math.abs(s.entry - s.stop);
   return `${s.type === 'limit' ? 'Limit' : 'Market'} <b class="num">${fmtP(s.sym, s.entry)}</b>, stop <b class="num">${fmtP(s.sym, s.stop)}</b>, TP1 <b class="num">${fmtP(s.sym, s.tp1)}</b> (${(Math.abs(s.tp1 - s.entry) / risk).toFixed(1)}R), TP2 <b class="num">${fmtP(s.sym, s.tp2)}</b>. Risk $${Math.round(risk * i.mpv)} per ${i.micro}${s.size ? `, size ×${s.size.toFixed(2)}` : ''}.${s.test ? '' : `<span class="pl">${LV.planExtra(s)}</span>`}`;
 }
+// Daily quota meter: calls made today in your markets against the quota.
+function renderQuota() {
+  const el = $('#vpQuota'); if (!el) return;
+  const q = settings.quota ?? CO.QUOTA.n, calls = CO.todayCalls(S.sigs, settings.alertSyms), n = calls.length, by = { A: 0, B: 0, C: 0 };
+  calls.forEach(s => by[s.tier]++);
+  const m = ny(Date.now()).min, after = m >= toMin(CO.QUOTA.by);
+  el.innerHTML = q ? `<div class="q-bar"><i style="width:${Math.min(100, n / q * 100)}%"></i></div><span><b>${n} of ${q}</b> calls today (${by.A} A · ${by.B} B · ${by.C} C). ${n >= q ? 'Quota met.' : after ? 'Quota fill is on: the best setups left are called as C at quarter size.' : `If you're short at ${CO.QUOTA.by} NY, Vivian fills the rest.`}</span>` : `<span><b>${n}</b> calls today (${by.A} A · ${by.B} B · ${by.C} C). Quota fill is off in Settings.</span>`;
+}
+// Per-grade record, with the automatic switch-off.
+function renderTiers() {
+  const el = $('#vpTiers'); if (!el || !S.tiers) return;
+  const { stats, off } = S.tiers, force = settings.tierForce || {};
+  el.innerHTML = `<p class="sub">Every graded call's result, from the loaded days plus every earlier result this browser has seen. B or C switches itself off once it has ${CO.OFF_RULE.minN} results with a negative average R, and back on when the record turns positive. Size: A full, B half, C a quarter.</p>
+    <div class="scroll"><table class="score"><thead><tr><th>Grade</th><th class="n">Results</th><th class="n">Hit TP1</th><th class="n">Avg R</th><th class="n">Total R</th><th>Status</th></tr></thead><tbody>
+    ${['A', 'B', 'C'].map(t => { const x = stats[t], st = t === 'A' ? 'always on' : force[t] === 'on' ? 'forced on' : force[t] === 'off' ? 'switched off by you' : off[t] ? 'auto off: losing' : 'on'; return `<tr><td>${tierBadge({ tier: t })} <b>${esc(CO.TIERS[t].long)}</b> <small class="sub">${CO.TIERS[t].size === 1 ? 'full' : CO.TIERS[t].size === 0.5 ? 'half' : 'quarter'} size</small></td><td class="n">${x.n}</td><td class="n">${pct(x.wr)}</td><td class="n ${(x.avg ?? 0) >= 0 ? 'pos' : 'neg'}">${x.n ? rTxt(x.avg) : '—'}</td><td class="n ${x.total >= 0 ? 'pos' : 'neg'}">${x.n ? rTxt(x.total) : '—'}</td><td>${esc(st)}${t === 'A' ? '' : ` <select data-tierforce="${t}"><option value="">auto</option><option value="on" ${force[t] === 'on' ? 'selected' : ''}>always on</option><option value="off" ${force[t] === 'off' ? 'selected' : ''}>off</option></select>`}</td></tr>`; }).join('')}</tbody></table></div>`;
+}
 function confLine(s) {
   const w = s.confWhy || {};
   return `${w.n ? `${w.n} earlier ${s.sym} setups from this desk hit TP1 ${pct(w.rate)}` : 'few earlier setups on this market'}${w.agree ? `, ${w.agree} other desk${w.agree > 1 ? 's' : ''} agree` : ''}${w.against ? `, ${w.against} disagree` : ''}`;
@@ -395,13 +426,13 @@ function confLine(s) {
 let vpK = 0;
 function vpTalk() {
   const b = $('#vpBubble'), p = $('#vpPerson'); if (!b) return;
-  const live = [...S.extraCalls, ...S.sigs.filter(s => s.vp)].find(s => Date.now() < validity(s) && ['pending', 'open'].includes(s.status));
+  const live = [...S.extraCalls, ...S.sigs.filter(called)].find(s => Date.now() < validity(s) && ['pending', 'open'].includes(s.status));
   p.classList.toggle('calling', !!live); p.classList.add('thinking');
   const scr = $('#vpScreens');
   if (scr) {
     const r = S.sigs[vpK % Math.max(1, Math.min(8, S.sigs.length))];
     scr.innerHTML = r ? `<div class="vps"><small>REVIEWING</small><b>${esc(r.sym)} ${r.dir.toUpperCase()}</b><span>${esc(deskById[r.desk].name)}</span><div class="g"><i style="width:${Math.round(r.conf * 100)}%;background:${r.vp ? 'var(--gold)' : '#3f7bd8'}"></i><em></em></div><b class="${r.vp ? 'ok' : ''}">${pct(r.conf)} ${r.vp ? 'CALL' : 'PASS'}</b></div>
-      <div class="vps"><small>DESKS FIRING TODAY</small>${FLOORS.map(f => `<span>${esc(f.name)}: <b>${S.sigs.filter(s => deskById[s.desk].floor === f.id && ny(s.t).date === today()).length}</b></span>`).join('')}<span>VP calls: <b class="ok">${S.sigs.filter(s => s.vp && ny(s.t).date === today()).length}</b></span></div>` : '';
+      <div class="vps"><small>DESKS FIRING TODAY</small>${FLOORS.map(f => `<span>${esc(f.name)}: <b>${S.sigs.filter(s => deskById[s.desk].floor === f.id && ny(s.t).date === today()).length}</b></span>`).join('')}<span>Calls: <b class="ok">${S.sigs.filter(s => called(s) && ny(s.t).date === today()).length}</b></span></div>` : '';
   }
   if (live) { b.className = 'bubble vp-bubble fire'; b.innerHTML = `<b>Take ${live.sym} ${live.dir.toUpperCase()}</b> at ${fmtP(live.sym, live.entry)}${live.stop != null && isFinite(live.stop) ? `, stop ${fmtP(live.sym, live.stop)}` : ' (pairs trade, plan below)'}. I'm ${pct(live.conf)} on this one.`; return; }
   const recent = S.sigs.slice(0, 8);
@@ -409,7 +440,7 @@ function vpTalk() {
   for (const d of DESKS) for (const [sym, x] of Object.entries(S.prox[d.id] || {})) forming.push({ d, sym, ...x });
   forming.sort((a, z) => z.p - a.p);
   const lines = [
-    ...recent.slice(0, 3).map(s => `Reviewed ${deskById[s.desk].analyst}'s ${s.sym} ${s.dir}: ${pct(s.conf)}. ${s.vp ? 'Called it.' : 'Passing, I need 60%.'}`),
+    ...recent.slice(0, 3).map(s => `Reviewed ${deskById[s.desk].analyst}'s ${s.sym} ${s.dir}: ${pct(s.conf)}. ${called(s) ? `Called it, grade ${s.tier}.` : 'Passing.'}`),
     ...forming.slice(0, 3).map(x => `Watching ${x.d.analyst} on ${x.sym}: ${x.note}.`),
     `Nothing at 60% right now. ${sessionText().txt.toLowerCase()}.`,
   ];
@@ -472,7 +503,7 @@ function sigView(s) {
   return `<h2 id="dTitle">${esc(s.sym)} ${s.dir} · ${esc(d.name)}${s.grade ? ` <span class="grade">${esc(s.grade)}</span>` : ''}${s.paper ? ' <span class="tag paper">paper</span>' : ''}</h2>
     <p class="sub">${esc(i.name)} futures · ${esc(s.session || '')} · ${when(s.t)} New York · <span class="st ${s.status}">${esc(status(s))}</span></p>
     ${s.paper ? `<p class="paper-note">${esc(LG.deskStatusLine(s.desk).txt)} ${LG.deskStatusLine(s.desk).btn}</p>` : ''}
-    <div class="confbox"><b>${s.paper ? 'Paper setup' : s.vp ? 'VP call' : 'VP passed'}${s.sc ? ' · Shot Caller call' : ''} · confidence ${pct(s.conf)}</b><div class="confbar"><i style="width:${Math.round(s.conf * 100)}%"></i></div>
+    <div class="confbox"><b>${s.paper ? 'Paper setup' + (s.watch ? ' · WATCH alert' : '') : called(s) ? `${CO.TIERS[s.tier].long}, ${s.tier === 'A' ? 'full' : s.tier === 'B' ? 'half' : 'quarter'} size` : 'VP passed'}${s.sc ? ' · Shot Caller call' : ''}${s.tf ? ` · ${s.tf} chart` : ''} · confidence ${pct(s.conf)}</b><div class="confbar"><i style="width:${Math.round(s.conf * 100)}%"></i></div>
       <small class="sub">${w.n != null ? `Desk record before this setup: ${w.nd} resolved setups (${w.deskRate == null ? '—' : pct(w.deskRate)} hit TP1), ${w.n} on ${esc(s.sym)} (${w.rate == null ? '—' : pct(w.rate)}). ${w.agree ? w.agree + ' other desk(s) agreed. ' : ''}${w.against ? w.against + ' disagreed. ' : ''}${s.ctxWhy?.length ? 'Context: ' + esc(s.ctxWhy.join(', ')) + '. ' : ''}Expected value ${s.ev >= 0 ? '+' : ''}${s.ev.toFixed(2)}R.` : 'Test call.'} The white line marks 60%. This is an estimate from recent history, not a guarantee.</small></div>
     <div class="big-lv">${lv}</div>
     ${risk ? `<p class="sub">Risk per contract: <b class="num">$${Math.round(risk * i.pv).toLocaleString()}</b> on ${i.sym}, <b class="num">$${Math.round(risk * i.mpv).toLocaleString()}</b> on ${i.micro}.</p>` : ''}
@@ -485,7 +516,14 @@ function sigView(s) {
 function planText(s) {
   const d = deskById[s.desk];
   const lv = s.zPath ? `${s.legs}. Entry ${s.zEntry.toFixed(2)}, exit |${s.zExit ?? 0}|, stop |${s.zStop ?? 3.5}|.` : `${s.type === 'limit' ? 'Limit' : 'Entry'} ${fmtP(s.sym, s.entry)}, stop ${fmtP(s.sym, s.stop)}, TP1 ${fmtP(s.sym, s.tp1)}, TP2 ${fmtP(s.sym, s.tp2)}.`;
-  return `${s.vp ? 'VP CALL: ' : s.sc ? 'SHOT CALLER: ' : ''}${s.sym} ${s.dir.toUpperCase()} - ${d.name}${s.grade ? ' (' + s.grade + ')' : ''} - ${pct(s.conf)} - ${when(s.t)} NY\n${lv}\n${s.why.join('; ')}`;
+  const tag = callTag(s);
+  return `${tag ? tag + ': ' : ''}${s.sym} ${s.dir.toUpperCase()} - ${d.name}${s.grade ? ' (' + s.grade + ')' : ''}${s.tf ? ' [' + s.tf + ']' : ''} - ${pct(s.conf)} - ${when(s.t)} NY\n${lv}\n${s.why.join('; ')}`;
+}
+// "A CALL (VP)", "B CALL · HALF SIZE", "C CALL · QUOTA FILL · QUARTER SIZE", "WATCH · PAPER DESK"
+function callTag(s) {
+  if (s.tier && !s.tierOff) return s.tier === 'A' ? `A CALL (${s.vp ? 'VP' : 'SHOT CALLER'})` : s.tier === 'B' ? 'B CALL · HALF SIZE' : 'C CALL · QUOTA FILL · QUARTER SIZE';
+  if (s.watch) return 'WATCH · PAPER DESK';
+  return s.vp ? 'VP CALL' : s.sc ? 'SHOT CALLER' : '';
 }
 
 // ---------- alerts ----------
@@ -499,9 +537,9 @@ const vpChime = () => tone([[784, 0, 0.18], [988, 0.18, 0.18], [1318, 0.36, 0.5]
 const blip = dir => tone(dir === 'long' ? [[660, 0, 0.12], [880, 0.14, 0.14]] : [[660, 0, 0.12], [440, 0.14, 0.14]]);
 function toast(msg, vp, id) { const t = $('#toast'); t.textContent = msg; t.className = 'toast show' + (vp ? ' vp' : ''); t.dataset.sig = id || ''; clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 6000); }
 function push(s) {
-  const d = deskById[s.desk], title = `${s.vp ? 'VP CALL ' : s.sc ? 'SHOT CALLER ' : ''}${s.sym} ${s.dir.toUpperCase()} ${Math.round(s.conf * 100)}% - ${d.name}`;
+  const d = deskById[s.desk], tag = callTag(s), title = `${tag ? tag + ' ' : ''}${s.sym} ${s.dir.toUpperCase()} ${Math.round(s.conf * 100)}%${s.tf ? ' ' + s.tf : ''} - ${d.name}`;
   const lines = planText(s).split('\n');
-  notify({ title, body: LV.alertBody(s, lines.slice(1).join('\n')), phoneBody: LV.alertBody(s, planText(s)) + (TL.mentorText(s) ? '\n' + TL.mentorText(s) : ''), tag: s.id, sticky: !!s.vp, priority: s.vp ? 5 : 3, tags: s.vp ? 'star' : (s.dir === 'long' ? 'green_circle' : 'red_circle'), onclick: () => { go(s.vp ? 'ph' : s.sc ? 'shot' : 'board'); openView({ type: 'sig', id: s.id }); } });
+  notify({ title, body: LV.alertBody(s, lines.slice(1).join('\n')), phoneBody: LV.alertBody(s, planText(s)) + (TL.mentorText(s) ? '\n' + TL.mentorText(s) : ''), tag: s.id, sticky: s.tier === 'A', priority: s.tier === 'A' ? 5 : s.tier ? 4 : s.watch ? 2 : 3, tags: s.tier === 'A' ? 'star' : s.tier === 'B' ? 'b' : s.tier === 'C' ? 'c' : s.watch ? 'eyes' : (s.dir === 'long' ? 'green_circle' : 'red_circle'), onclick: () => { go(s.tier && !s.tierOff ? (s.sc && !s.vp ? 'shot' : 'ph') : 'board'); openView({ type: 'sig', id: s.id }); } });
 }
 // One place for every alert channel: page notification (or the service worker on iPhone home-screen apps) and ntfy phone push.
 async function notify({ title, body, phoneBody, tag, sticky, priority = 3, tags = '', onclick }) {
@@ -529,26 +567,28 @@ function handleNew() {
     const b = S.ctxs[s.sym].b, recent = s.t >= b[Math.max(0, b.length - 4)].t;
     if (!recent || (S.modeUsed === 'demo' && S.first)) continue;
     if (['loss', 'win', 'timeout', 'unfilled'].includes(s.status)) continue;
-    if (s.paper) continue; // paper desks post to the board but never alert
+    if (s.paper && !(s.watch && settings.watchAlerts !== false)) continue; // paper desks only send WATCH heads-ups
     fresh.push(s);
   }
   S.first = false;
   store.set('seen', [...S.seen].slice(-4000));
   if (!fresh.length) return;
   fresh.forEach(s => { S.fresh.add(s.id); celebrate(s); });
-  const vps = fresh.filter(s => s.vp || s.sc);
+  const isCall = called;
+  const vps = fresh.filter(isCall).sort((a, b) => a.tier.localeCompare(b.tier));
   const top = vps[0] || fresh[0];
   if (vps.length) { $('.vpbtn').classList.remove('ping'); void $('.vpbtn').offsetWidth; $('.vpbtn').classList.add('ping'); }
-  toast(vps.length ? `${top.vp ? 'VP' : 'Shot Caller'}: take ${top.sym} ${top.dir} at ${fmtP(top.sym, top.entry)} (${pct(top.conf)})` : `${fresh.length > 1 ? fresh.length + ' setups posted. ' : ''}${top.sym} ${top.dir} from ${deskById[top.desk].analyst}, ${pct(top.conf)} (VP passed)`, !!vps.length, top.id);
-  const unseen = S.sigs.filter(s => s.vp && S.fresh.has(s.id)).length;
-  document.title = unseen ? `(${unseen}) VP call · Quant Office` : 'Quant Office · futures trading tower';
+  toast(vps.length ? `${callTag(top)}: take ${top.sym} ${top.dir} at ${fmtP(top.sym, top.entry)} (${pct(top.conf)}${top.tier !== 'A' ? `, ${top.tier === 'B' ? 'half' : 'quarter'} size` : ''})` : `${fresh.length > 1 ? fresh.length + ' setups posted. ' : ''}${top.watch ? 'WATCH: ' : ''}${top.sym} ${top.dir} from ${deskById[top.desk].analyst}, ${pct(top.conf)}${top.watch ? ' (paper desk)' : ' (VP passed)'}`, !!vps.length, top.id);
+  const unseen = S.sigs.filter(s => called(s) && S.fresh.has(s.id)).length;
+  document.title = unseen ? `(${unseen}) call${unseen > 1 ? 's' : ''} · Quant Office` : 'Quant Office · futures trading tower';
   if (!S.alertsOn) return;
   const fo = settings.focusOnly && F.focusActive();
-  const eligible = fresh.filter(s => !settings.muted.includes(s.desk) && (fo ? F.onFocus(s) : settings.alertSyms.includes(s.sym)) && (settings.notifyLevel === 'all' || s.vp || (settings.notifyLevel === 'vpsc' && s.sc)));
+  const lvl = settings.notifyLevel, wants = s => s.watch ? settings.watchAlerts !== false : lvl === 'all' || s.vp || (lvl === 'vpsc' && s.sc) || (lvl === 'tiered' && isCall(s));
+  const eligible = fresh.filter(s => !settings.muted.includes(s.desk) && (fo ? F.onFocus(s) : settings.alertSyms.includes(s.sym)) && wants(s));
   const held = eligible.map(s => LV.gate(s)).filter(Boolean);
   const ok = eligible.filter(s => !LV.gate(s));
   if (held.length && !ok.length) LV.gateNote(held[0]);
-  if (vps.some(s => ok.includes(s))) vpChime(); else if (ok.length) blip(ok[0].dir);
+  if (ok.some(s => s.tier === 'A')) vpChime(); else if (ok.some(isCall)) ding(); else if (ok.length) blip(ok[0].dir);
   ok.slice(0, 5).forEach(push);
 }
 
@@ -570,9 +610,11 @@ async function refreshOnce() {
   for (const [sym, v] of Object.entries(res.data)) if (v.b.length > 60) ctxs[sym] = makeCtx(sym, v.b, v.d, settings);
   S.ctxs = ctxs;
   const ev = LV.calendar()?.events || [], aux = mode === 'demo' ? null : CX.auxData();
-  const raw = runDesks(ctxs, settings, { events: ev, aux });
+  const ltf = Object.fromEntries(Object.entries(res.data).filter(([k, v]) => v.b1?.length && ctxs[k]).map(([k, v]) => [k, v.b1]));
+  const raw = runDesks(ctxs, settings, { events: ev, aux, ltf: settings.ltf === false ? null : ltf });
   LG.prime(raw);
   S.sigs = shotCalls(scoreAll(raw, scoreOpts(ctxs, aux)));
+  tierUp();
   S.stats = deskStats(S.sigs);
   S.prox = computeProx(ctxs, settings);
   S.loading = false; S.updated = Date.now();
@@ -585,7 +627,13 @@ function scoreOpts(ctxs = S.ctxs, aux = S.modeUsed === 'demo' ? null : CX.auxDat
   return { eligible: s => LG.isLive(s.desk), adjust: s => (LV.regimeOn() ? regimeAdjust(s, ctxs[s.sym]) : 0) + LG.contextAdjust(s, ctxs, aux) };
 }
 // Re-score after a desk goes live, goes on paper or is reinstated (no reload needed).
-function rescore() { LG.prime(S.sigs); S.sigs = shotCalls(scoreAll(S.sigs, scoreOpts())); S.stats = deskStats(S.sigs); S.built = null; renderScene(); badges(); }
+// Grades every call A / B / C (quota fill), marks WATCH setups from paper desks, and keeps each grade's record.
+function tierUp() {
+  const stored = store.get('tierLog', {});
+  S.tiers = CO.tierAll(S.sigs, { syms: settings.alertSyms, stored, force: settings.tierForce || {}, quota: settings.quota ?? CO.QUOTA.n });
+  if (CO.recordTiers(S.sigs, stored)) store.set('tierLog', stored);
+}
+function rescore() { LG.prime(S.sigs); S.sigs = shotCalls(scoreAll(S.sigs, scoreOpts())); tierUp(); S.stats = deskStats(S.sigs); S.built = null; renderScene(); badges(); }
 function feedPill() {
   const p = $('#feed');
   if (S.modeUsed === 'demo') { p.textContent = settings.mode === 'live' ? 'Live feed unavailable · simulated' : 'Simulated feed'; p.className = 'pill warn'; return; }
@@ -593,11 +641,11 @@ function feedPill() {
 }
 function badges() {
   const d = today(), td = S.sigs.filter(s => ny(s.t).date === d);
-  $('#vpCount').textContent = td.filter(s => s.vp).length + S.extraCalls.length;
+  $('#vpCount').textContent = td.filter(called).length + S.extraCalls.length;
   { const tb = $('#tbVp'); if (tb) tb.textContent = $('#vpCount').textContent === '0' ? '' : $('#vpCount').textContent; }
   const set = (go, n) => { const b = $(`.elev-panel [data-go=${go}]`); if (!b) return; b.querySelector('.bd')?.remove(); if (n) b.insertAdjacentHTML('beforeend', `<span class="bd">${n}</span>`); };
   const fresh = [...S.fresh].map(id => S.sigs.find(s => s.id === id)).filter(Boolean);
-  set('ph', fresh.filter(s => s.vp).length); set('board', fresh.length);
+  set('ph', fresh.filter(called).length); set('board', fresh.length);
   for (const f of DESK_FLOORS) set(f, fresh.filter(s => deskById[s.desk].floor === f).length);
   set('shot', fresh.filter(s => s.sc).length);
   const fb = $('#focusBar'), ft = F.focusText();
@@ -667,7 +715,7 @@ function frame(t) {
 // ---------- settings ----------
 function openSettings() {
   const f = $('#setForm');
-  f.mode.value = settings.mode; f.notifyLevel.value = settings.notifyLevel; f.sound.checked = settings.sound; f.notify.checked = settings.notify; f.ntfy.value = settings.ntfy; f.focusOnly.checked = settings.focusOnly; f.mentor.checked = settings.mentor !== false;
+  f.mode.value = settings.mode; f.notifyLevel.value = settings.notifyLevel; f.sound.checked = settings.sound; f.notify.checked = settings.notify; f.ntfy.value = settings.ntfy; f.focusOnly.checked = settings.focusOnly; f.mentor.checked = settings.mentor !== false; f.watchAlerts.checked = settings.watchAlerts !== false; f.ltf.checked = settings.ltf !== false; f.quota.value = settings.quota ?? CO.QUOTA.n;
   const chips = (name, list) => INSTRUMENTS.map(i => `<label><input type="checkbox" name="${name}" value="${i.sym}" ${list.includes(i.sym) ? 'checked' : ''}> ${i.sym} <small class="sub">${esc(i.name)}</small></label>`).join('');
   $('#setInstr').innerHTML = chips('in', settings.instruments); $('#setAlertSym').innerHTML = chips('as', settings.alertSyms);
   $('#setSess').innerHTML = settings.sessions.map(s => `<div class="sess-row"><b>${esc(s.name)}</b><label>Window start<input type="time" name="${s.id}-start" value="${esc(s.start)}"></label><label>Window end<input type="time" name="${s.id}-end" value="${esc(s.end)}"></label><label>Range open<input type="time" name="${s.id}-open" value="${esc(s.open)}"></label></div>`).join('') + '<button class="btn ghost" type="button" id="resetSess">Reset to defaults</button>';
@@ -675,8 +723,8 @@ function openSettings() {
   $('#settings').showModal();
 }
 function saveSettings() {
-  const f = $('#setForm'), before = JSON.stringify([settings.mode, settings.instruments, settings.sessions]);
-  Object.assign(settings, { mode: f.mode.value, notifyLevel: f.notifyLevel.value, sound: f.sound.checked, notify: f.notify.checked, ntfy: f.ntfy.value.trim().replace(/[^\w-]/g, ''), focusOnly: f.focusOnly.checked, mentor: f.mentor.checked });
+  const f = $('#setForm'), before = JSON.stringify([settings.mode, settings.instruments, settings.sessions, settings.ltf, settings.quota, settings.alertSyms]);
+  Object.assign(settings, { mode: f.mode.value, notifyLevel: f.notifyLevel.value, sound: f.sound.checked, notify: f.notify.checked, ntfy: f.ntfy.value.trim().replace(/[^\w-]/g, ''), focusOnly: f.focusOnly.checked, mentor: f.mentor.checked, watchAlerts: f.watchAlerts.checked, ltf: f.ltf.checked, quota: Math.max(0, Math.min(12, Math.round(+f.quota.value || 0))) });
   settings.instruments = $$('#setForm [name=in]:checked').map(x => x.value);
   settings.alertSyms = $$('#setForm [name=as]:checked').map(x => x.value);
   settings.muted = $$('#setForm [name=mute]:checked').map(x => x.value);
@@ -684,12 +732,17 @@ function saveSettings() {
   store.set('settings', settings);
   if (settings.notify && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission();
   S.built = null;
-  if (JSON.stringify([settings.mode, settings.instruments, settings.sessions]) !== before) refresh(); else renderScene();
+  if (JSON.stringify([settings.mode, settings.instruments, settings.sessions, settings.ltf, settings.quota, settings.alertSyms]) !== before) refresh(); else renderScene();
   toast('Settings saved');
 }
 async function unlockAudio() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); await actx.resume(); } catch {} }
 
 // ---------- events ----------
+document.addEventListener('change', e => {
+  const t = e.target?.dataset?.tierforce; if (!t) return;
+  settings.tierForce = { ...(settings.tierForce || {}), [t]: e.target.value || undefined }; store.set('settings', settings);
+  tierUp(); S.built = null; renderScene(); badges(); toast(`${t} calls: ${e.target.value || 'automatic'}`);
+});
 document.addEventListener('click', e => {
   const tb = e.target.closest('[data-tab]');
   if (tb) { const box = tb.closest('.tabbed') || tb.closest('[data-tabkey]').parentElement; const key = tb.closest('[data-tabkey]').dataset.tabkey; S.tabs[key] = tb.dataset.tab;
@@ -741,7 +794,7 @@ document.addEventListener('keydown', e => {
 });
 $('#bellBtn').addEventListener('click', async () => {
   S.alertsOn = !S.alertsOn; store.set('alertsOn', S.alertsOn);
-  if (S.alertsOn) { await unlockAudio(); if (settings.notify && 'Notification' in window && Notification.permission === 'default') await Notification.requestPermission().catch(() => {}); vpChime(); toast(`Alerts on: ${settings.notifyLevel === 'vp' ? 'VP calls' : settings.notifyLevel === 'vpsc' ? 'VP and Shot Caller calls' : 'every setup'} for ${settings.focusOnly && F.focusActive() ? 'the session focus' : settings.alertSyms.join(', ')}. Keep this tab open.`); }
+  if (S.alertsOn) { await unlockAudio(); if (settings.notify && 'Notification' in window && Notification.permission === 'default') await Notification.requestPermission().catch(() => {}); vpChime(); toast(`Alerts on: ${settings.notifyLevel === 'vp' ? 'VP calls' : settings.notifyLevel === 'vpsc' ? 'VP and Shot Caller calls' : settings.notifyLevel === 'tiered' ? 'A, B and C calls' : 'every setup'} for ${settings.focusOnly && F.focusActive() ? 'the session focus' : settings.alertSyms.join(', ')}. Keep this tab open.`); }
   else toast('Alerts off');
   bell();
 });
@@ -787,7 +840,7 @@ const TIP = { risk: 'Morgan guards your Lucid limits and locks the desk when one
 function tipStats(id) {
   const td = S.sigs.filter(s => ny(s.t).date === today());
   if (isDeskFloor(id)) { const ds = DESKS.filter(d => d.floor === id), n = td.filter(s => deskById[s.desk].floor === id).length, on = ds.filter(d => deskActive(d, settings)).length; return `<span>setups today</span> ${n} <span>desks live</span> ${on}/${ds.length}`; }
-  if (id === 'ph') return `<span>calls today</span> ${td.filter(s => s.vp).length}`;
+  if (id === 'ph') return `<span>calls today</span> ${td.filter(called).length}`;
   if (id === 'shot') return `<span>calls today</span> ${td.filter(s => s.sc).length}`;
   if (id === 'board') return `<span>posted today</span> ${td.length}`;
   if (id === 'log') return `<span>trades logged</span> ${F.J.trades().length}`;
