@@ -12,6 +12,7 @@ import { prep } from './ict.js';
 import { DEEP } from './deep.js';
 import * as LV from './live.js';
 import * as IN from './insight.js';
+import * as CX from './context.js';
 import { regimeAdjust } from './edge.js';
 
 {
@@ -699,7 +700,8 @@ F.initFloors({ S, settings, store, go, toast, fmtP, when, status, symsOn, validi
 F.logEvents(); F.ceoEvents(); F.garageEvents(); F.dirEvents();
 LV.initLive({ S, settings, store, go, toast, fmtP, when, validity, notify, tone, vpChime, unlockAudio,
   onJournal: () => { badges(); if (S.scene === 'log') { F.renderLog(); IN.renderLogExtra(); } }, refreshView: () => { if (S.view) openView(S.view, true); },
-  sessionNow: () => sessionAt(Date.now(), settings.sessions), renderRiskExtra: () => IN.renderRiskExtra(), afterUpdate: () => IN.syncGarage() });
+  sessionNow: () => sessionAt(Date.now(), settings.sessions), renderRiskExtra: () => IN.renderRiskExtra(), renderMacroExtra: () => CX.render(), afterUpdate: () => IN.syncGarage() });
+CX.initContext({ S, fmtP, symsOn });
 IN.initInsight({ S, settings, store, toast, when, go, sessionNow: () => sessionAt(Date.now(), settings.sessions), focusActive: () => F.focusActive(), celebrateCar, refresh });
 
 // ---------- floor previews on the street ----------
