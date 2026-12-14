@@ -112,6 +112,7 @@ export function orb(ctx) {
   for (let i = 0; i < b.length; i++) {
     const t = b[i].t, m = ny(t).min, td = tradingDay(t);
     for (const s of ctx.sessions) {
+      if (s.extra) continue; // all-day windows have no opening range
       const o = toMin(s.open), key = td + s.id;
       if (m >= o && m < o + 15) {
         const r = ranges.get(key) || { h: -Infinity, l: Infinity, n: 0 };

@@ -4,6 +4,7 @@ import { INSTR, INSTRUMENTS } from './config.js';
 import { ny, hhmm, toMin, tradingDay } from './time.js';
 import { calc } from './journal.js';
 import { corrGuard } from './tools.js';
+import { sizeMult } from './callouts.js';
 import { freshness, EVAL_PLANS, DEFAULT_EVAL, planOf, evalState, sizePlan, chase, invalidation, fallbackEvents, parseFF, newsWindow, netPnl, tilt, edgeMap, macroConflict } from './edge.js';
 
 let A;
@@ -11,13 +12,13 @@ const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAl
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const usd = v => v == null || !isFinite(v) ? '—' : (v < 0 ? '−$' : '$') + Math.abs(Math.round(v)).toLocaleString('en-US');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-const DEF_CFG = { newsPause: true, before: 10, after: 10, wake: true, sessionChecks: true, regime: true, edgeMute: true, tiltLock: true };
+const DEF_CFG = { newsPause: true, before: 5, after: 5, wake: true, sessionChecks: true, regime: true, edgeMute: true, tiltLock: true };
 const L = { cal: [], calSrc: 'none', calAt: 0, fresh: null, ev: null, wake: null, lastGateMsg: 0 };
 
 export const cfg = () => ({ ...DEF_CFG, ...A.store.get('liveCfg', {}) });
 export const evalCfg = () => { const c = { ...DEFAULT_EVAL, ...A.store.get('eval', {}) }; if (!c.start) c.start = A.store.get('garage', {}).evalStart || ny(Date.now()).date; return c; };
 const trades = () => A.store.get('trades', []);
-const rules = () => ({ risk: 250, dailyLoss: 500, maxTrades: 3, minRR: 1.5, ...A.store.get('rules', {}) });
+const rules = () => ({ risk: 250, dailyLoss: 500, maxTrades: 6, minRR: 1.5, ...A.store.get('rules', {}) });
 const override = () => A.store.get('lockOverride', null);
 
 export function initLive(api) {
@@ -89,7 +90,7 @@ export function gate(s) {
   if (c.newsPause && n.active) return `News pause: ${n.active.title} at ${hhmm(n.active.t)}`;
   if (L.fresh && (L.fresh.level === 'stale' || L.fresh.level === 'sim')) return L.fresh.level === 'sim' ? 'Simulated data' : `Stale data: ${L.fresh.why}`;
   const ch = chase(s, A.S.ctxs[s.sym]?.b.at(-1).c); if (ch.state === 'missed') return 'Already ran past 1R';
-  const cg = corrGuard(s); if (cg && cg.left <= 0) return `Correlation guard: ${cg.msg}`;
+  // the correlation guard no longer holds alerts: it halves the size instead (see plan)
   return null;
 }
 export function gateNote(msg) { if (Date.now() - L.lastGateMsg > 60e3) { L.lastGateMsg = Date.now(); A.toast(`Alert held back. ${msg}.`); } }
@@ -98,26 +99,30 @@ export function gateNote(msg) { if (Date.now() - L.lastGateMsg > 60e3) { L.lastG
 export function plan(s) {
   const ev = L.ev || evalState(trades(), evalCfg(), rules()), r = rules();
   const maxMicro = ev.plan.maxMicro;
-  const cg = corrGuard(s);
-  const risk = Math.min(r.risk, Math.max(0, ev.dayLeft), Math.max(0, ev.room - 50), cg ? cg.left : Infinity);
+  const cg = corrGuard(s), mult = sizeMult(s);
+  // Size by grade (A full, B half, C quarter); a same-direction correlated trade halves it again instead of blocking.
+  const base = r.risk * mult, want = cg ? base * 0.5 : base;
+  const risk = Math.min(want, Math.max(0, ev.dayLeft), Math.max(0, ev.room - 50));
   const p = sizePlan(s, { riskUsd: risk, maxMicro });
-  if (p && cg) { p.corr = cg; if (cg.left <= 0) p.tooBig = true; }
+  if (p) { p.mult = mult; p.budget = risk; if (cg) p.corr = cg; }
   return p;
 }
 export function planExtra(s) {
   if (s.zPath || s.stop == null || ['win', 'loss', 'timeout', 'unfilled'].includes(s.status)) return '';
   const p = plan(s), ch = chase(s, A.S.ctxs[s.sym]?.b.at(-1).c);
-  const size = !p ? '' : p.corr && p.corr.left <= 0 ? `<span class="pl-size bad">Correlation guard: ${esc(p.corr.msg)}. Your risk is already used: skip it or close that first.</span>` : p.tooBig ? `<span class="pl-size bad">Stop is too wide for your ${usd(rules().risk)} risk: skip it.</span>` : `<span class="pl-size">Size: <b>${p.micro} ${esc(p.microSym)}</b> (${usd(p.micro * p.perMicro)} risk)${p.mini ? ` or ${p.mini} ${esc(s.sym)}` : ''}</span>`;
+  const g = p && p.mult < 1 ? ` · ${s.tier} grade, ${p.mult === 0.5 ? 'half' : 'quarter'} size` : '';
+  const size = !p ? '' : p.tooBig ? `<span class="pl-size bad">Stop is too wide for ${usd(p.budget)} risk${g}: skip it.</span>` : `<span class="pl-size">Size: <b>${p.micro} ${esc(p.microSym)}</b> (${usd(p.micro * p.perMicro)} risk${g})${p.mini ? ` or ${p.mini} ${esc(s.sym)}` : ''}</span>`;
   const chTxt = ch.state === 'missed' || ch.state === 'late' ? `<span class="pl-chase ${ch.state}">${ch.state === 'missed' ? 'MISSED IT · ' : 'LATE · '}${esc(ch.msg)}</span>` : '';
   const mc = macroConflict(s, L.tape), rg = s.regime && s.regimeAdj ? `<span class="pl-rg ${s.regimeAdj > 0 ? 'up' : 'dn'}">${esc(s.regime)} day ${s.regimeAdj > 0 ? '+' : '−'}${Math.round(Math.abs(s.regimeAdj) * 100)}</span>` : '';
-  const cgTxt = p?.corr && p.corr.left > 0 ? `<span class="pl-chase late">Correlation guard: ${esc(p.corr.msg)}. Size cut to the ${usd(p.corr.left)} left.</span>` : '';
+  const cgTxt = p?.corr ? `<span class="pl-chase late">Correlation guard: ${esc(p.corr.msg)}. Size halved, not blocked.</span>` : '';
   return `${size}${cgTxt}${chTxt}${rg}${mc.length ? `<span class="pl-chase late">Macro fights it: ${esc(mc.join('; '))}</span>` : ''}`;
 }
 export function chaseState(s) { return chase(s, A.S.ctxs[s.sym]?.b.at(-1).c); }
 export function alertBody(s, base) {
   const p = plan(s), f = L.fresh;
   const lines = [base];
-  if (p && !p.tooBig) lines.push(`Size ${p.micro} ${p.microSym} = ${usd(p.micro * p.perMicro)} risk${p.corr ? ' (cut: same bet as an open trade)' : ''}`);
+  if (s.watch) lines.push('WATCH only: this desk is still on paper. No size; take it only if you see it yourself.');
+  else if (p && !p.tooBig) lines.push(`Size ${p.micro} ${p.microSym} = ${usd(p.micro * p.perMicro)} risk${p.mult < 1 ? ` (${s.tier} grade: ${p.mult === 0.5 ? 'half' : 'quarter'} size)` : ''}${p.corr ? ' (halved: same bet as an open trade)' : ''}`);
   if (!s.test) lines.push(invalidation(s, hhmm(A.validity(s))));
   if (f?.lastT) lines.push(`Data as of ${hhmm(f.lastT)} NY (${Math.round(f.age)}m behind)`);
   return lines.join('\n');
@@ -163,6 +168,7 @@ function everyTen() {
   const c = cfg(); if (!A.S.alertsOn || !c.sessionChecks) return;
   const now = Date.now(), n = ny(now), done = A.store.get('sessChecks', {});
   for (const s of A.settings.sessions) {
+    if (s.extra) continue;
     const m = toMin(s.open || s.start); const d = (n.min - m + 1440) % 1440;
     const key = n.date + s.id;
     if (d <= 2 && !done[key] && n.dow !== 'Sat') { done[key] = 1; A.store.set('sessChecks', Object.fromEntries(Object.entries(done).slice(-30))); sessionCheck(s); }

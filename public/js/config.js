@@ -20,6 +20,10 @@ export const DEFAULT_SESSIONS = [
   { id: 'asia', name: 'Asia open', start: '20:00', end: '23:00', open: '20:00' },
   { id: 'london', name: 'London open', start: '02:00', end: '05:00', open: '03:00' },
   { id: 'ny', name: 'New York open', start: '08:30', end: '11:00', open: '09:30' },
+  // All-day scanning (callouts plan): late morning through the London close, and the NY afternoon.
+  // `extra` windows have no opening-range trade and no session-open check message.
+  { id: 'ldnclose', name: 'London close', start: '11:00', end: '12:00', open: '11:00', extra: true },
+  { id: 'nypm', name: 'NY afternoon', start: '13:30', end: '15:30', open: '13:30', extra: true },
 ];
 
 export const FLOORS = [

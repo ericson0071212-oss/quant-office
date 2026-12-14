@@ -7,6 +7,7 @@ import * as K from './ict.js';
 import * as M from './math.js';
 import * as Q2 from './qdesks.js';
 import * as K2 from './idesks.js';
+import { resample } from './indicators.js';
 
 const MAXBARS = 48;
 
@@ -109,8 +110,41 @@ export function runDesks(ctxs, settings, extra = {}) {
     s.id = `${s.desk}|${s.sym}|${s.t}|${s.dir}${s.pair ? '|' + s.pair : ''}`;
     Object.assign(s, evaluate(s, ctxs[s.sym].b));
   }
+  if (extra.ltf) for (const [sym, b1] of Object.entries(extra.ltf)) {
+    if (!on(sym) || !b1?.length) continue;
+    try { all.push(...runLtf(ctxs[sym], b1, settings)); } catch (e) { console.error('ltf', sym, e); }
+  }
   all.sort((x, y) => y.t - x.t);
   return all;
+}
+
+// ---------- Lower timeframes: the ICT entry desks also run on 1-minute and 3-minute bars ----------
+// Each setup is replayed on its own bars, then pinned to the 5-minute bar it falls in (s.i) so charts,
+// replays and context checks keep working; s.tf says where it came from.
+export const LTF_DESKS = ['sweep', 'mss', 'fvg', 'silver', 'breaker', 'macro'];
+export const LTF_SYMS = ['NQ', 'ES'];
+export const LTF_BARS = 2400; // about two trading days of 1-minute bars
+export function runLtf(c5, b1, settings) {
+  const out = [], b5 = c5.b;
+  const pin = t => { let lo = 0, hi = b5.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (b5[m].t <= t) lo = m; else hi = m - 1; } return lo; };
+  for (const [tf, mins] of [['1m', 1], ['3m', 3]]) {
+    const b = mins === 1 ? b1.slice(-LTF_BARS) : resample(b1, 3).slice(-Math.ceil(LTF_BARS / 3));
+    if (b.length < 120) continue;
+    const c = makeCtx(c5.sym, b, c5.d, settings);
+    const jobs = { sweep: () => K.sweep(c), mss: () => K.mss(c), fvg: () => K.fvg(c), silver: () => K.silver(c, DESKS.find(d => d.id === 'silver')), breaker: () => K2.breaker(c), macro: () => K2.macro(c) };
+    for (const id of LTF_DESKS) {
+      let got = [];
+      try { got = jobs[id](); } catch (e) { console.error('ltf', id, tf, e); continue; }
+      for (const s of got) {
+        Object.assign(s, evaluate(s, b));
+        s.tf = tf; s.tfMin = mins; s.li = s.i; s.i = pin(s.t);
+        s.id = `${s.desk}|${s.sym}|${s.t}|${s.dir}|${tf}`;
+        s.why = [`${tf} chart`, ...(s.why || [])];
+        out.push(s);
+      }
+    }
+  }
+  return out;
 }
 
 export function deskStats(signals) {
@@ -142,11 +176,12 @@ export async function loadAll(settings, mode, onProgress) {
   let done = 0, delay = null;
   await Promise.all(syms.map(async sym => {
     try {
-      if (mode === 'demo') { out[sym] = { b: demoBars(sym, '5m'), d: demoBars(sym, '1d') }; }
+      const ltf = settings.ltf !== false && LTF_SYMS.includes(sym);
+      if (mode === 'demo') { out[sym] = { b: demoBars(sym, '5m'), d: demoBars(sym, '1d'), b1: ltf ? demoBars(sym, '1m') : null }; }
       else {
-        const [m5, d1] = await Promise.all([fetchLive(sym, '5m'), fetchLive(sym, '1d').catch(() => ({ bars: [] }))]);
+        const [m5, d1, m1] = await Promise.all([fetchLive(sym, '5m'), fetchLive(sym, '1d').catch(() => ({ bars: [] })), ltf ? fetchLive(sym, '1m').catch(() => null) : null]);
         if (m5.delay != null) delay = m5.delay;
-        out[sym] = { b: m5.bars, d: d1.bars, price: m5.price };
+        out[sym] = { b: m5.bars, d: d1.bars, price: m5.price, b1: m1?.bars || null };
       }
     } catch (e) { errors.push(`${sym}: ${e.message}`); }
     onProgress?.(++done, syms.length);
@@ -161,12 +196,13 @@ export const VP_THRESHOLD = 0.6;
 export function scoreAll(sigs, opts = {}) {
   const asc = [...sigs].sort((a, b) => a.t - b.t);
   const done = s => ['win', 'loss', 'timeout'].includes(s.status);
-  const endT = s => s.t + ((s.bars || MAXBARS) + 1) * 5 * 60e3;
+  const endT = s => s.t + ((s.bars || MAXBARS) + 1) * (s.tfMin || 5) * 60e3;
+  const tfOf = s => s.tf || '5m';
   for (const s of asc) {
     let wd = 0, nd = 0, ws = 0, ns = 0;
     for (const o of asc) {
       if (o.t >= s.t) break;
-      if (o.desk !== s.desk || !done(o) || endT(o) > s.t) continue;
+      if (o.desk !== s.desk || tfOf(o) !== tfOf(s) || !done(o) || endT(o) > s.t) continue;
       const w = o.status === 'win' ? 1 : o.status === 'timeout' && o.r > 0 ? 0.5 : 0;
       nd++; wd += w; if (o.sym === s.sym) { ns++; ws += w; }
     }
@@ -174,7 +210,7 @@ export function scoreAll(sigs, opts = {}) {
     const pHist = (ws + 8 * pDesk) / (ns + 8);      // market record shrunk to desk record
     let agree = 0, against = 0;
     for (const o of sigs) {
-      if (o === s || o.sym !== s.sym || o.desk === s.desk || Math.abs(o.t - s.t) > 30 * 60e3 || o.t > s.t) continue;
+      if (o === s || o.sym !== s.sym || o.desk === s.desk || Math.abs(o.t - s.t) > 30 * 60e3 || o.t > s.t || (o.tf && o.tf !== s.tf)) continue;
       if (opts.eligible && !opts.eligible(o)) continue; // paper desks don't vote
       if (o.dir === s.dir) agree++; else against++;
     }

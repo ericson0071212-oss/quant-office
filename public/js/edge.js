@@ -142,7 +142,7 @@ export function parseFF(list) {
   return (Array.isArray(list) ? list : []).map(e => ({ t: Date.parse(e.date), title: String(e.title || ''), impact: e.impact, country: e.country, forecast: e.forecast, previous: e.previous, src: 'feed' }))
     .filter(e => isFinite(e.t) && e.country === 'USD' && ['High', 'Medium'].includes(e.impact)).sort((a, b) => a.t - b.t);
 }
-export function newsWindow(events, now = Date.now(), { before = 10, after = 10 } = {}) {
+export function newsWindow(events, now = Date.now(), { before = 5, after = 5 } = {}) {
   const red = events.filter(e => e.impact === 'High');
   const active = red.find(e => now >= e.t - before * 60e3 && now <= e.t + after * 60e3) || null;
   const next = red.find(e => e.t > now) || null;
@@ -224,7 +224,7 @@ export function scorecard(sigs, sessions = []) {
   const sess = s => s.session || 'Other';
   const rows = {};
   for (const s of res) {
-    for (const key of [s.desk, s.vp ? '★vp' : null, s.sc ? '◆sc' : null].filter(Boolean)) {
+    for (const key of [s.desk, s.vp ? '★vp' : null, s.sc ? '◆sc' : null, s.tier && !s.tierOff ? '●' + s.tier : null].filter(Boolean)) {
       const r = rows[key] ||= { desk: key, all: { n: 0, w: 0, R: 0 }, by: {} };
       const c = r.by[sess(s)] ||= { n: 0, w: 0, R: 0 };
       for (const x of [r.all, c]) { x.n++; x.R += s.r; if (s.status === 'win') x.w++; }
@@ -410,7 +410,7 @@ export function macroConflict(s, tape) {
 export function weeklyReport({ sigs = [], trades = [], deskName = id => id, now = Date.now(), fees = 0, sessions = [] }) {
   const from = now - 7 * 86400e3;
   const wk = sigs.filter(s => s.t >= from && ['win', 'loss', 'timeout'].includes(s.status));
-  const desks = scorecard(wk).filter(r => !r.desk.startsWith('★') && !r.desk.startsWith('◆') && r.all.n >= 3).map(r => ({ id: r.desk, name: deskName(r.desk), n: r.all.n, wr: r.all.w / r.all.n, avgR: r.all.R / r.all.n }));
+  const desks = scorecard(wk).filter(r => !r.desk.startsWith('★') && !r.desk.startsWith('◆') && !r.desk.startsWith('●') && r.all.n >= 3).map(r => ({ id: r.desk, name: deskName(r.desk), n: r.all.n, wr: r.all.w / r.all.n, avgR: r.all.R / r.all.n }));
   const worked = desks.filter(d => d.avgR > 0).slice(0, 3), cut = [...desks].reverse().filter(d => d.avgR < 0).slice(0, 3);
   const vp = wk.filter(s => s.vp), vpW = vp.filter(s => s.status === 'win').length;
   const mine = closedOf(trades.filter(t => t.t >= from), fees);

@@ -16,6 +16,10 @@ const pct = x => (x == null || !isFinite(x) ? '—' : Math.round(x * 100) + '%')
 const rTxt = r => (r == null || !isFinite(r) ? '—' : (r >= 0 ? '+' : '') + r.toFixed(2) + 'R');
 const DONE = ['win', 'loss', 'timeout'];
 export const PAPER_DAYS = 14;
+export const REPLAY_MIN = 8;
+// Positive replay: at least 8 finished setups with a positive average R.
+export const replayOk = h => h.n >= REPLAY_MIN && h.avg > 0;
+export const replaySummary = (sigs, id) => summary(sigs.filter(s => s.desk === id && DONE.includes(s.status) && !s.test).map(s => ({ r: s.r, w: s.status === 'win' ? 1 : s.status === 'loss' ? 0 : 0.5 })));
 const dayMs = 86400e3;
 const today = () => ny(Date.now()).date;
 const daysSince = date => Math.floor((Date.parse(today() + 'T12:00:00Z') - Date.parse(date + 'T12:00:00Z')) / dayMs);
@@ -62,7 +66,12 @@ function paperInfo0(id) {
   if (o === 'paper') return { mode: 'paper', manual: true, start, age, left, fwd };
   if (d?.needsFlow && !A?.flowLive?.()) return { mode: 'paper', flow: true, start, age, left, fwd, verdict: 'needs a real-time tick feed' };
   if (!d?.paper) return { mode: 'live', start, age, left: 0, fwd };
-  if (left > 0) return { mode: 'paper', start, age, left, fwd };
+  if (left > 0) {
+    // Callouts plan: a new desk whose replay is already positive goes live now instead of waiting two weeks.
+    const rep = summary(history(id));
+    if (replayOk(rep)) return { mode: 'live', early: true, start, age, left, fwd, rep, verdict: `went live early: replay ${rep.n} setups, ${rep.avg >= 0 ? '+' : ''}${rep.avg.toFixed(2)}R average` };
+    return { mode: 'paper', start, age, left, fwd, rep, verdict: rep.n < REPLAY_MIN ? 'not enough replayed setups to go live early (watch alerts only)' : 'replay is negative, staying on paper (watch alerts only)' };
+  }
   const ok = fwd.n >= 8 && fwd.avg > 0;
   return { mode: ok ? 'live' : 'paper', auto: true, start, age, left: 0, fwd, verdict: ok ? 'passed its two-week forward test' : fwd.n < 8 ? 'not enough trades yet to go live' : 'forward test was negative, staying on paper' };
 }
@@ -158,8 +167,8 @@ export function renderLeague() {
     <p class="sub">Desks compete on total R from their setups each week (Monday to Friday, New York). At the end of the week the best live desk is promoted (a confidence bonus with the VP) and the worst is benched for the next week. Paper desks play too but cannot be promoted or benched.</p>
     <div class="scroll"><table class="lg"><thead><tr><th class="n">#</th><th>Desk</th><th class="n">Setups</th><th class="n">Hit TP1</th><th class="n">Total</th></tr></thead><tbody>${table.map(row).join('') || '<tr><td colspan="5" class="sub">Results appear as setups resolve.</td></tr>'}</tbody></table></div>
     <h3>On paper (${papers.length})</h3>
-    <p class="sub">New desks forward-test for ${PAPER_DAYS} days before they can alert you. Their setups still post to the board with a PAPER tag. After the two weeks a desk goes live if it has at least 8 results and a positive average; you can flip any desk yourself.</p>
-    <ul class="paper-list">${papers.map(({ d, p }) => `<li><span><b>${esc(d.analyst)}</b> <small class="sub">${esc(d.name)}</small></span><span class="sub">${p.flow ? 'needs a real-time tick feed (estimated delta for now)' : p.left ? `${p.left} day${p.left > 1 ? 's' : ''} left` : esc(p.verdict || 'held on paper')} · ${p.fwd.n} results${p.fwd.n ? `, ${rTxt(p.fwd.avg)} avg` : ''}</span><button class="btn ghost sm" data-mode="${d.id}:live">Go live now</button></li>`).join('')}</ul>`;
+    <p class="sub">New desks forward-test for ${PAPER_DAYS} days. A desk goes live early as soon as its replay has at least ${REPLAY_MIN} finished setups with a positive average R. While on paper, its setups post to the board and reach you as WATCH alerts (heads-up only, no size). After the two weeks a desk goes live if its forward test has at least 8 results and a positive average; you can flip any desk yourself.</p>
+    <ul class="paper-list">${papers.map(({ d, p }) => `<li><span><b>${esc(d.analyst)}</b> <small class="sub">${esc(d.name)}</small></span><span class="sub">${p.flow ? 'needs a real-time tick feed (estimated delta for now)' : p.left ? `${p.left} day${p.left > 1 ? 's' : ''} left${p.rep?.n ? `, replay ${p.rep.n} setups ${rTxt(p.rep.avg)}` : ''}` : esc(p.verdict || 'held on paper')} · ${p.fwd.n} results${p.fwd.n ? `, ${rTxt(p.fwd.avg)} avg` : ''}</span><button class="btn ghost sm" data-mode="${d.id}:live">Go live now</button></li>`).join('')}</ul>`;
 }
 export function renderWalk() {
   const el = document.querySelector('#bWalk'); if (!el || !A) return;
@@ -184,6 +193,6 @@ export function deskStatusLine(id) {
   const p = paperInfo(id), d = byId[id];
   if (benched(id)) return { cls: 'down', txt: 'Benched this week (last week\'s worst live desk): posts setups but cannot be a VP call.', btn: `<button class="btn ghost sm" data-unbench="${id}">Reinstate</button>` };
   if (p.flow) return { cls: 'paper', txt: 'On paper: delta here is estimated from 5-minute bars. True order flow needs a real-time tick feed, so this desk stays on paper unless you put it live yourself.', btn: `<button class="btn ghost sm" data-mode="${id}:live">Go live anyway</button>` };
-  if (p.mode === 'paper') return { cls: 'paper', txt: p.left ? `On paper: forward-testing, ${p.left} day${p.left > 1 ? 's' : ''} left. Setups post to the board but never alert you.` : `On paper: ${p.verdict || 'held on paper by you'}.`, btn: `<button class="btn ghost sm" data-mode="${id}:live">Go live now</button>` };
-  return { cls: promoted(id) ? 'up' : '', txt: promoted(id) ? 'Live and promoted: last week\'s league leader gets a confidence bonus.' : 'Live: setups can become VP calls and alert you.', btn: `<button class="btn ghost sm" data-mode="${id}:paper">Put on paper</button>` };
+  if (p.mode === 'paper') return { cls: 'paper', txt: p.left ? `On paper: forward-testing, ${p.left} day${p.left > 1 ? 's' : ''} left; ${esc(p.verdict || '')}. Setups post to the board and come to you as WATCH alerts only.` : `On paper: ${p.verdict || 'held on paper by you'}.`, btn: `<button class="btn ghost sm" data-mode="${id}:live">Go live now</button>` };
+  return { cls: promoted(id) ? 'up' : '', txt: promoted(id) ? 'Live and promoted: last week\'s league leader gets a confidence bonus.' : p.early ? `Live early: ${esc(p.verdict)}. Setups can become A, B or C calls.` : 'Live: setups can become A, B or C calls and alert you.', btn: `<button class="btn ghost sm" data-mode="${id}:paper">Put on paper</button>` };
 }
