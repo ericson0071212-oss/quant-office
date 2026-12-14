@@ -17,6 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Cormorant+Garamond:wght@500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/live.css">
 </head>
 <body data-scene="street">
 <header class="hud">
@@ -142,6 +143,28 @@
     </div>
   </section>
 
+  <!-- RISK OFFICE (8) -->
+  <section class="scene risk" id="risk" aria-label="Risk office">
+    <div class="floor-top"><div class="floor-title"><span class="floor-num">8</span><div><h2>Risk office</h2><p>Morgan keeps you inside your Lucid rules. Today's loss limit, the trailing drawdown floor and the profit target are on screen, and when a limit is hit Harper locks the desk: alerts stop and every call shows as locked until the next session.</p></div></div></div>
+    <div class="risk-top" id="riskTop"></div>
+    <div id="riskLock"></div>
+    <div class="tabbed" data-tabkey="risk"><div class="tabs" role="tablist" data-tabkey="risk"><button role="tab" data-tab="acct" aria-selected="true">Account</button><button role="tab" data-tab="tilt" aria-selected="false">Tilt</button><button role="tab" data-tab="sim" aria-selected="false">Eval odds</button><button role="tab" data-tab="pay" aria-selected="false">Payout plan</button></div>
+      <div class="tabp" data-pane="acct"><div id="riskBody"></div></div>
+      <div class="tabp" data-pane="tilt" hidden><div id="riskTilt"><p class="sub">Coming in the next update.</p></div></div>
+      <div class="tabp" data-pane="sim" hidden><div id="riskSim"><p class="sub">Coming in the next update.</p></div></div>
+      <div class="tabp" data-pane="pay" hidden><div id="riskPay"><p class="sub">Coming in the next update.</p></div></div></div>
+  </section>
+
+  <!-- MARKET ROOM (9) -->
+  <section class="scene macro" id="macro" aria-label="Market room">
+    <div class="floor-top"><div class="floor-title"><span class="floor-num">9</span><div><h2>Market room</h2><p>Nadia reads the day before the desks do: red-folder news, what kind of day it is, how far NQ and ES should travel, where the levels stack, and whether bonds, the dollar and volatility agree with your trade.</p></div></div></div>
+    <div id="macroTop"></div>
+    <div class="tabbed" data-tabkey="macro"><div class="tabs" role="tablist" data-tabkey="macro"><button role="tab" data-tab="news" aria-selected="true">News</button><button role="tab" data-tab="day" aria-selected="false">Today's tape</button><button role="tab" data-tab="levels" aria-selected="false">Key levels</button></div>
+      <div class="tabp" data-pane="news"><div id="calBody"></div></div>
+      <div class="tabp" data-pane="day" hidden><div id="macroDay"><p class="sub">Coming in the next update.</p></div></div>
+      <div class="tabp" data-pane="levels" hidden><div id="macroLevels"><p class="sub">Coming in the next update.</p></div></div></div>
+  </section>
+
   <!-- CEO (6) -->
   <section class="scene ceo" id="ceo" aria-label="CEO office">
     <div class="floor-top"><div class="floor-title"><span class="floor-num">6</span><div><h2>CEO office</h2><p>Harper meets you before each session to set one focus, and after it to debrief. The focus becomes the priority for every floor: desks, the VP, the Shot Caller and your alerts.</p></div></div><div class="focus-card" id="ceoFocus"></div></div>
@@ -221,7 +244,7 @@
 </nav>
 <div class="sheet" id="sheet" hidden><div class="scrim" data-sheet-close></div><div class="sheet-body" role="dialog" aria-modal="true"><i class="grab" data-sheet-close></i><div id="sheetBody"></div></div></div>
 <nav class="elev-panel" id="elevPanel" aria-label="Elevator">
-  <button data-go="ph" title="VP office">PH</button><button data-go="shot" title="Shot Caller">7</button><button data-go="ceo" title="CEO office">6</button><button data-go="log" title="Trade log">5</button><button data-go="lab" title="Research lab">4</button><button data-go="board" title="Trade board">3</button><button data-go="ict" title="ICT / SMC floor">2</button><button data-go="quant" title="Quant floor">1</button><button data-go="lobby" title="Lobby">G</button><button data-go="dir" title="Directory">B1</button><button data-go="garage" title="Garage">P</button><button data-go="street" title="Exit to the street">⏏</button>
+  <button data-go="ph" title="VP office">PH</button><button data-go="macro" title="Market room">9</button><button data-go="risk" title="Risk office">8</button><button data-go="shot" title="Shot Caller">7</button><button data-go="ceo" title="CEO office">6</button><button data-go="log" title="Trade log">5</button><button data-go="lab" title="Research lab">4</button><button data-go="board" title="Trade board">3</button><button data-go="ict" title="ICT / SMC floor">2</button><button data-go="quant" title="Quant floor">1</button><button data-go="lobby" title="Lobby">G</button><button data-go="dir" title="Directory">B1</button><button data-go="garage" title="Garage">P</button><button data-go="street" title="Exit to the street">⏏</button>
 </nav>
 
 <footer class="foot">Education and research only, not financial advice. No system can guarantee a profitable trade. Free Yahoo futures data runs about 10 minutes behind CME; confirm on your broker's real-time chart before acting. Confidence and win rates come from replaying each desk's rules on the last five days of bars, before costs.</footer>
@@ -246,6 +269,13 @@
         <input name="ntfy" placeholder="e.g. my-desks-7f3k" autocomplete="off" spellcheck="false">
         <small>Install ntfy on your phone and subscribe to the same topic. Anyone who knows the name can read it, so make it hard to guess.</small>
       </label>
+    </fieldset>
+    <fieldset><legend>Alert check</legend>
+      <div class="alert-check"><button class="btn" type="button" data-atest="sound">Test sound</button><button class="btn" type="button" data-atest="notify">Test notification</button><button class="btn" type="button" data-atest="ntfy">Test phone push</button></div>
+      <p class="sub" id="atestState"></p>
+      <label class="row"><input type="checkbox" name="lc_checks"> Send a check alert at each session open (Asia, London, New York) so you know alerts work</label>
+      <label class="row"><input type="checkbox" name="lc_wake"> Keep the screen awake during sessions while alerts are on</label>
+      <small class="sub">On iPhone, page alerts only work while the office is open on screen. For alerts with the phone locked, use the ntfy topic above: it pushes with sound even when the app is closed.</small>
     </fieldset>
     <label class="row"><input type="checkbox" name="focusOnly"> While a CEO session focus is set, only alert for the focus</label>
     <fieldset><legend>Notify for these markets</legend><div class="chips" id="setAlertSym"></div></fieldset>

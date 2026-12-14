@@ -10,6 +10,7 @@ import * as F from './floors.js';
 import { shotCalls } from './engine.js';
 import { prep } from './ict.js';
 import { DEEP } from './deep.js';
+import * as LV from './live.js';
 
 {
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -21,9 +22,9 @@ const store = {
 const DEF = { mode: 'live', instruments: INSTRUMENTS.map(i => i.sym), sessions: DEFAULT_SESSIONS, sound: true, notify: true, ntfy: '', muted: [], alertSyms: ['NQ', 'ES', 'GC', 'SI'], notifyLevel: 'vpsc', focusOnly: true };
 const settings = { ...DEF, ...store.get('settings', {}) };
 const deskById = Object.fromEntries(DESKS.map(d => [d.id, d]));
-const ORDER = ['garage', 'dir', 'lobby', 'quant', 'ict', 'board', 'lab', 'log', 'ceo', 'shot', 'ph'];
+const ORDER = ['garage', 'dir', 'lobby', 'quant', 'ict', 'board', 'lab', 'log', 'ceo', 'shot', 'risk', 'macro', 'ph'];
 const SCENES = ['street', ...ORDER];
-const LABEL = { garage: 'P', dir: 'B1', lobby: 'G', quant: '1', ict: '2', board: '3', lab: '4', log: '5', ceo: '6', shot: '7', ph: 'PH' };
+const LABEL = { garage: 'P', dir: 'B1', lobby: 'G', quant: '1', ict: '2', board: '3', lab: '4', log: '5', ceo: '6', shot: '7', risk: '8', macro: '9', ph: 'PH' };
 const DESK_FLOORS = ['quant', 'ict', 'lab'];
 const isDeskFloor = id => DESK_FLOORS.includes(id);
 const S = {
@@ -331,9 +332,9 @@ function renderVP() {
   const isLive = s => now < validity(s) && ['pending', 'open'].includes(s.status);
   const callHTML = s => {
     const live = now < validity(s) && ['pending', 'open'].includes(s.status), i = INSTR[s.sym], risk = s.zPath ? null : Math.abs(s.entry - s.stop);
-    const plan = planLine(s);
-    return `<li class="call ${S.fresh.has(s.id) ? 'fresh' : ''} ${live ? '' : 'done'}" data-sig="${esc(s.id)}" tabindex="0">
-      <div class="ct"><span class="dir ${s.dir}">${s.dir}</span><span class="sym">${esc(s.sym)}</span>${s.grade ? `<span class="grade">${esc(s.grade)}</span>` : ''}<span class="big">${pct(s.conf)}</span>${F.onFocus(s) ? '<span class="fbadge">FOCUS</span>' : ''}<span class="st ${live ? 'open' : s.status}">${live ? 'TAKE IT NOW · valid to ' + hhmm(validity(s)) : esc(status(s))}</span><span class="tm" style="margin-left:auto;color:var(--ink-2)">${when(s.t)}</span></div>
+    const plan = planLine(s), lk = LV.locked(), ch = live ? LV.chaseState(s) : { state: 'ok' }, gone = ch.state === 'missed';
+    return `<li class="call ${S.fresh.has(s.id) ? 'fresh' : ''} ${live && !gone && !lk ? '' : 'done'} ${gone ? 'missed' : ''}" data-sig="${esc(s.id)}" tabindex="0">
+      <div class="ct"><span class="dir ${s.dir}">${s.dir}</span><span class="sym">${esc(s.sym)}</span>${s.grade ? `<span class="grade">${esc(s.grade)}</span>` : ''}<span class="big">${pct(s.conf)}</span>${F.onFocus(s) ? '<span class="fbadge">FOCUS</span>' : ''}<span class="st ${live && !gone && !lk ? 'open' : s.status}">${live ? (lk ? 'DESK LOCKED' : gone ? "MISSED IT · DON'T CHASE" : 'TAKE IT NOW · valid to ' + hhmm(validity(s))) : esc(status(s))}</span><span class="tm" style="margin-left:auto;color:var(--ink-2)">${when(s.t)}</span></div>
       <p class="say">${s.test ? '<b>Test call.</b> ' : ''}${live ? 'Take it: ' : ''}${plan}</p>
       <small class="sub">${esc(deskById[s.desk].analyst)} (${esc(deskById[s.desk].name)}) · ${confLine(s)}</small></li>`;
   };
@@ -351,7 +352,7 @@ function planLine(s) {
   const i = INSTR[s.sym];
   if (s.zPath) { const k = s.desk === 'ou' ? 's' : 'z'; return `${esc(s.legs)}. Exit at |${k}| ${s.zExit ?? 0}, stop at |${k}| ${s.zStop ?? 3.5}.`; }
   const risk = Math.abs(s.entry - s.stop);
-  return `${s.type === 'limit' ? 'Limit' : 'Market'} <b class="num">${fmtP(s.sym, s.entry)}</b>, stop <b class="num">${fmtP(s.sym, s.stop)}</b>, TP1 <b class="num">${fmtP(s.sym, s.tp1)}</b> (${(Math.abs(s.tp1 - s.entry) / risk).toFixed(1)}R), TP2 <b class="num">${fmtP(s.sym, s.tp2)}</b>. Risk $${Math.round(risk * i.mpv)} per ${i.micro}${s.size ? `, size ×${s.size.toFixed(2)}` : ''}.`;
+  return `${s.type === 'limit' ? 'Limit' : 'Market'} <b class="num">${fmtP(s.sym, s.entry)}</b>, stop <b class="num">${fmtP(s.sym, s.stop)}</b>, TP1 <b class="num">${fmtP(s.sym, s.tp1)}</b> (${(Math.abs(s.tp1 - s.entry) / risk).toFixed(1)}R), TP2 <b class="num">${fmtP(s.sym, s.tp2)}</b>. Risk $${Math.round(risk * i.mpv)} per ${i.micro}${s.size ? `, size ×${s.size.toFixed(2)}` : ''}.${s.test ? '' : `<span class="pl">${LV.planExtra(s)}</span>`}`;
 }
 function confLine(s) {
   const w = s.confWhy || {};
@@ -438,6 +439,7 @@ function sigView(s) {
     ${risk ? `<p class="sub">Risk per contract: <b class="num">$${Math.round(risk * i.pv).toLocaleString()}</b> on ${i.sym}, <b class="num">$${Math.round(risk * i.mpv).toLocaleString()}</b> on ${i.micro}.</p>` : ''}
     <div class="fig"><canvas></canvas></div>
     <h3>Why ${esc(d.analyst)} flagged it</h3><ul class="why">${s.why.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+    ${s.test || s.zPath ? '' : `<h3>Your trade</h3><p class="sub">${LV.planExtra(s)}</p>${LV.takeForm(s)}`}
     <div class="toolbar"><button class="btn" data-copy="${esc(s.id)}">Copy trade plan</button><button class="btn ghost" data-open-desk="${s.desk}">Open ${esc(d.analyst)}'s desk</button></div>`;
 }
 function planText(s) {
@@ -458,10 +460,17 @@ const blip = dir => tone(dir === 'long' ? [[660, 0, 0.12], [880, 0.14, 0.14]] : 
 function toast(msg, vp, id) { const t = $('#toast'); t.textContent = msg; t.className = 'toast show' + (vp ? ' vp' : ''); t.dataset.sig = id || ''; clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 6000); }
 function push(s) {
   const d = deskById[s.desk], title = `${s.vp ? 'VP CALL ' : s.sc ? 'SHOT CALLER ' : ''}${s.sym} ${s.dir.toUpperCase()} ${Math.round(s.conf * 100)}% - ${d.name}`;
+  const lines = planText(s).split('\n');
+  notify({ title, body: LV.alertBody(s, lines.slice(1).join('\n')), phoneBody: LV.alertBody(s, planText(s)), tag: s.id, sticky: !!s.vp, priority: s.vp ? 5 : 3, tags: s.vp ? 'star' : (s.dir === 'long' ? 'green_circle' : 'red_circle'), onclick: () => { go(s.vp ? 'ph' : s.sc ? 'shot' : 'board'); openView({ type: 'sig', id: s.id }); } });
+}
+// One place for every alert channel: page notification (or the service worker on iPhone home-screen apps) and ntfy phone push.
+async function notify({ title, body, phoneBody, tag, sticky, priority = 3, tags = '', onclick }) {
   if (settings.notify && 'Notification' in window && Notification.permission === 'granted') {
-    try { const n = new Notification(title, { body: planText(s).split('\n').slice(1).join('\n'), tag: s.id, requireInteraction: !!s.vp }); n.onclick = () => { window.focus(); go(s.vp ? 'ph' : s.sc ? 'shot' : 'board'); openView({ type: 'sig', id: s.id }); }; } catch {}
+    let ok = false;
+    try { const n = new Notification(title, { body, tag, requireInteraction: !!sticky }); n.onclick = () => { window.focus(); onclick?.(); }; ok = true; } catch {}
+    if (!ok) { try { const reg = await navigator.serviceWorker?.getRegistration(); await reg?.showNotification(title, { body, tag, requireInteraction: !!sticky, data: { url: location.href } }); } catch {} }
   }
-  if (settings.ntfy) fetch('https://ntfy.sh/' + encodeURIComponent(settings.ntfy), { method: 'POST', body: planText(s), headers: { Title: title.replace(/[^\x20-\x7e]/g, ''), Tags: s.vp ? 'star' : (s.dir === 'long' ? 'green_circle' : 'red_circle'), Priority: s.vp ? '5' : '3' } }).catch(() => {});
+  if (settings.ntfy) fetch('https://ntfy.sh/' + encodeURIComponent(settings.ntfy), { method: 'POST', body: phoneBody || body, headers: { Title: title.replace(/[^\x20-\x7e]/g, ''), Tags: tags, Priority: String(priority) } }).catch(() => {});
 }
 function celebrate(s) {
   const st = S.desk[s.desk]; st.alertUntil = Date.now() + 35e3; st.vp = !!s.vp; st.sig = s;
@@ -491,14 +500,21 @@ function handleNew() {
   if (!S.alertsOn) return;
   const fo = settings.focusOnly && F.focusActive();
   const eligible = fresh.filter(s => !settings.muted.includes(s.desk) && (fo ? F.onFocus(s) : settings.alertSyms.includes(s.sym)) && (settings.notifyLevel === 'all' || s.vp || (settings.notifyLevel === 'vpsc' && s.sc)));
-  if (vps.some(s => eligible.includes(s))) vpChime(); else if (eligible.length) blip(eligible[0].dir);
-  eligible.slice(0, 5).forEach(push);
+  const held = eligible.map(s => LV.gate(s)).filter(Boolean);
+  const ok = eligible.filter(s => !LV.gate(s));
+  if (held.length && !ok.length) LV.gateNote(held[0]);
+  if (vps.some(s => ok.includes(s))) vpChime(); else if (ok.length) blip(ok[0].dir);
+  ok.slice(0, 5).forEach(push);
 }
 
 // ---------- data cycle ----------
 let timer = null;
 async function refresh() {
   clearTimeout(timer);
+  timer = setTimeout(refresh, 60e3); // safety net: keep polling even if this round throws
+  try { await refreshOnce(); } catch (e) { console.error('refresh failed', e); S.loading = false; $('.loading-veil')?.classList.add('gone'); LV.update(); }
+}
+async function refreshOnce() {
   S.loading = true;
   let mode = settings.mode;
   let res = await loadAll(settings, mode, (a, b) => { const p = $('#veilBar'); if (p) p.style.width = (a / b * 100) + '%'; });
@@ -513,8 +529,9 @@ async function refresh() {
   S.prox = computeProx(ctxs, settings);
   S.loading = false; S.updated = Date.now();
   $('.loading-veil')?.classList.add('gone');
+  LV.update();
   feedPill(); setTickers(); handleNew(); renderScene(); badges();
-  timer = setTimeout(refresh, mode === 'demo' ? 20e3 : 30e3);
+  clearTimeout(timer); timer = setTimeout(refresh, mode === 'demo' ? 20e3 : 30e3);
 }
 function feedPill() {
   const p = $('#feed');
@@ -537,8 +554,8 @@ function badges() {
 }
 
 // ---------- scenes & elevator ----------
-const PLACE = { street: ['Street', 'Arrival'], lobby: ['Ground floor', 'Lobby'], quant: ['Level 1', 'Quant floor'], ict: ['Level 2', 'ICT / SMC floor'], board: ['Level 3', 'Trade board'], lab: ['Level 4', 'Research lab'], log: ['Level 5', 'Trade log'], ceo: ['Level 6', 'CEO office'], shot: ['Level 7', 'Shot Caller'], ph: ['Penthouse', 'VP office'], dir: ['Lower level B1', 'Directory'], garage: ['Parking level P', 'Garage'] };
-const EYEBROW = { quant: 'Level 1 · Trading floor', ict: 'Level 2 · Trading floor', lab: 'Level 4 · Quantitative research', board: 'Level 3 · Operations', log: 'Level 5 · Risk and review', ceo: 'Level 6 · Executive office', shot: 'Level 7 · Index futures desk', dir: 'Lower level · Directory', garage: 'Parking level · Milestones' };
+const PLACE = { street: ['Street', 'Arrival'], lobby: ['Ground floor', 'Lobby'], quant: ['Level 1', 'Quant floor'], ict: ['Level 2', 'ICT / SMC floor'], board: ['Level 3', 'Trade board'], lab: ['Level 4', 'Research lab'], log: ['Level 5', 'Trade log'], ceo: ['Level 6', 'CEO office'], shot: ['Level 7', 'Shot Caller'], risk: ['Level 8', 'Risk office'], macro: ['Level 9', 'Market room'], ph: ['Penthouse', 'VP office'], dir: ['Lower level B1', 'Directory'], garage: ['Parking level P', 'Garage'] };
+const EYEBROW = { quant: 'Level 1 · Trading floor', ict: 'Level 2 · Trading floor', lab: 'Level 4 · Quantitative research', board: 'Level 3 · Operations', log: 'Level 5 · Risk and review', ceo: 'Level 6 · Executive office', shot: 'Level 7 · Index futures desk', risk: 'Level 8 · Risk and compliance', macro: 'Level 9 · Strategy', dir: 'Lower level · Directory', garage: 'Parking level · Milestones' };
 function renderScene() {
   document.body.dataset.scene = S.scene;
   const pl = PLACE[S.scene] || PLACE.street; $('#hudLocN').textContent = pl[0]; $('#hudLoc').textContent = pl[1];
@@ -553,6 +570,8 @@ function renderScene() {
   else if (S.scene === 'log') F.renderLog();
   else if (S.scene === 'dir') F.renderDir();
   else if (S.scene === 'garage') F.renderGarage();
+  else if (S.scene === 'risk') LV.renderRisk();
+  else if (S.scene === 'macro') LV.renderMacro();
   if (S.view) openView(S.view, true);
   badges(); tick();
 }
@@ -676,9 +695,12 @@ function celebrateCar(name) { vpChime(); toast(`Milestone unlocked: ${name}!`, t
 F.initFloors({ S, settings, store, go, toast, fmtP, when, status, symsOn, validity, planLine, celebrateCar,
   onFocus: () => { badges(); S.built = null; }, onJournal: () => badges() });
 F.logEvents(); F.ceoEvents(); F.garageEvents(); F.dirEvents();
+LV.initLive({ S, settings, store, go, toast, fmtP, when, validity, notify, tone, vpChime, unlockAudio,
+  onJournal: () => { badges(); if (S.scene === 'log') F.renderLog(); }, refreshView: () => { if (S.view) openView(S.view, true); },
+  sessionNow: () => sessionAt(Date.now(), settings.sessions) });
 
 // ---------- floor previews on the street ----------
-const TIP = { ph: 'Vivian calls only setups at 60%+ confidence with positive expectancy.', shot: 'Dominic: NQ and ES only, quant desks only.', ceo: 'Harper sets the session focus and runs your debriefs.', log: 'Quinn logs your trades and reviews the rights and wrongs.', lab: 'Six math-model desks from published research.', board: 'Every setup from every desk, live.', ict: 'Sweeps, structure, FVGs, Silver Bullet, SMT, A+.', quant: 'Turtle, trend, mean reversion, VWAP, ORB, pairs.', lobby: 'Enter the building.', dir: 'Search and filter everything.', garage: 'TLX, then the Mustang, then the M2 Competition.' };
+const TIP = { risk: 'Morgan guards your Lucid limits and locks the desk when one is hit.', macro: 'Nadia reads the day: news, regime, volatility, levels and cross-asset flow.', ph: 'Vivian calls only setups at 60%+ confidence with positive expectancy.', shot: 'Dominic: NQ and ES only, quant desks only.', ceo: 'Harper sets the session focus and runs your debriefs.', log: 'Quinn logs your trades and reviews the rights and wrongs.', lab: 'Six math-model desks from published research.', board: 'Every setup from every desk, live.', ict: 'Sweeps, structure, FVGs, Silver Bullet, SMT, A+.', quant: 'Turtle, trend, mean reversion, VWAP, ORB, pairs.', lobby: 'Enter the building.', dir: 'Search and filter everything.', garage: 'TLX, then the Mustang, then the M2 Competition.' };
 function tipStats(id) {
   const td = S.sigs.filter(s => ny(s.t).date === today());
   if (isDeskFloor(id)) { const ds = DESKS.filter(d => d.floor === id), n = td.filter(s => deskById[s.desk].floor === id).length, on = ds.filter(d => deskActive(d, settings)).length; return `<span>setups today</span> ${n} <span>desks live</span> ${on}/${ds.length}`; }
@@ -703,7 +725,7 @@ let cmdSel = 0, cmdItems = [];
 function cmdBuild(q) {
   const toks = q.toLowerCase().split(/\s+/).filter(Boolean), out = [];
   const add = (grp, k, title, sub, run, text = '') => { const h = (title + ' ' + sub + ' ' + text).toLowerCase(); if (!toks.every(t => h.includes(t))) return; out.push({ grp, k, title, sub, run }); };
-  for (const id of ['ph', 'shot', 'ceo', 'log', 'lab', 'board', 'ict', 'quant', 'lobby', 'dir', 'garage']) add('Floors', LABEL[id], PLACE[id][1], TIP[id] || '', () => go(id), PLACE[id][0]);
+  for (const id of ['ph', 'macro', 'risk', 'shot', 'ceo', 'log', 'lab', 'board', 'ict', 'quant', 'lobby', 'dir', 'garage']) add('Floors', LABEL[id], PLACE[id][1], TIP[id] || '', () => go(id), PLACE[id][0]);
   add('Actions', '✎', 'Log a trade', 'Tell Quinn about a trade on floor 5', () => { go('log'); setTimeout(() => $('#quickLog input')?.focus(), 900); }, 'journal');
   add('Actions', '◎', 'Plan the session', 'Set the focus with Harper', () => { go('ceo'); setTimeout(() => $('#ceo [data-ceo=brief]')?.click(), 900); }, 'focus brief');
   add('Actions', '◷', 'Debrief the last session', 'Walk through it with Harper', () => { go('ceo'); setTimeout(() => $('#ceo [data-ceo=debrief]')?.click(), 900); }, 'review');
@@ -738,7 +760,7 @@ document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#cmdk').hidden ? cmdOpen() : cmdClose(); return; }
   if (e.target.matches('input,textarea,select') || e.ctrlKey || e.metaKey || e.altKey || !$('#cmdk').hidden || $('#settings').open) return;
   if (e.key === '/') { e.preventDefault(); cmdOpen(); return; }
-  const map = { 1: 'quant', 2: 'ict', 3: 'board', 4: 'lab', 5: 'log', 6: 'ceo', 7: 'shot', g: 'lobby', v: 'ph', b: 'dir', p: 'garage' };
+  const map = { 1: 'quant', 2: 'ict', 3: 'board', 4: 'lab', 5: 'log', 6: 'ceo', 7: 'shot', 8: 'risk', 9: 'macro', g: 'lobby', v: 'ph', b: 'dir', p: 'garage' };
   const id = map[e.key.toLowerCase()]; if (id && !S.view) go(id);
 });
 
@@ -752,7 +774,7 @@ requestAnimationFrame(frame);
 refresh();
 
 // ---------- iPhone: bottom tab bar, sheets, swipe between desks ----------
-const SHEET_FLOORS = [['ph', 'PH', 'VP office', 'Calls at 60%+'], ['shot', '7', 'Shot Caller', 'NQ and ES, quant only'], ['ceo', '6', 'CEO office', 'Focus, plans, debriefs'], ['log', '5', 'Trade log', 'Log and review trades'], ['lab', '4', 'Research lab', 'Published math models'], ['board', '3', 'Trade board', 'Every setup'], ['ict', '2', 'ICT / SMC floor', 'Sweeps, FVG, Silver Bullet'], ['quant', '1', 'Quant floor', 'Trend, reversion, ORB, pairs'], ['lobby', 'G', 'Lobby', 'Building directory'], ['dir', 'B1', 'Directory', 'Search and filter'], ['garage', 'P', 'Garage', 'Your milestones']];
+const SHEET_FLOORS = [['ph', 'PH', 'VP office', 'Calls at 60%+'], ['macro', '9', 'Market room', 'News, regime, levels, macro'], ['risk', '8', 'Risk office', 'Lucid limits, desk lock, eval odds'], ['shot', '7', 'Shot Caller', 'NQ and ES, quant only'], ['ceo', '6', 'CEO office', 'Focus, plans, debriefs'], ['log', '5', 'Trade log', 'Log and review trades'], ['lab', '4', 'Research lab', 'Published math models'], ['board', '3', 'Trade board', 'Every setup'], ['ict', '2', 'ICT / SMC floor', 'Sweeps, FVG, Silver Bullet'], ['quant', '1', 'Quant floor', 'Trend, reversion, ORB, pairs'], ['lobby', 'G', 'Lobby', 'Building directory'], ['dir', 'B1', 'Directory', 'Search and filter'], ['garage', 'P', 'Garage', 'Your milestones']];
 function openSheet(kind) {
   let html = '';
   if (kind === 'floors') html = `<h3>Take the elevator</h3><ul class="sheet-list">${SHEET_FLOORS.map(([id, n, name, sub]) => `<li><button data-go="${id}" class="${S.scene === id ? 'on' : ''}"><span class="n">${n}</span><span><b>${name}</b><small>${sub}</small></span></button></li>`).join('')}</ul>`;

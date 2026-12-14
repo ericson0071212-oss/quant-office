@@ -1,0 +1,69 @@
+/* Live-trading layer: status strip, desk lock, risk office, market room, plan + one-tap log. */
+body[data-scene=risk] #risk,body[data-scene=macro] #macro{display:block;animation:fadeIn .5s ease}
+.live-strip{position:fixed;top:56px;left:0;right:0;z-index:19;display:flex;gap:6px;justify-content:center;padding:3px 10px;background:rgba(7,11,20,.92);border-bottom:1px solid var(--line);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);overflow:hidden}
+body[data-scene=street] .live-strip{display:none}
+.ls{display:inline-block;line-height:22px;min-width:0;height:24px;text-align:left;padding:0 10px;border-radius:99px;border:1px solid var(--line);background:rgba(20,32,51,.7);color:var(--ink-2);font:500 12px Inter,sans-serif;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ls b{color:var(--ink);font-weight:600}
+.ls::before{content:'';display:inline-block;vertical-align:1px;margin-right:6px;width:7px;height:7px;border-radius:50%;background:#556}
+.ls.ok::before{background:var(--long)}.ls.warn::before{background:var(--warn)}.ls.bad::before{background:var(--short);animation:blink 1.2s steps(2) infinite}
+.ls.warn{border-color:rgba(217,164,65,.5)}.ls.warn b{color:var(--warn)}
+.ls.bad{border-color:rgba(224,96,90,.6);background:rgba(60,14,14,.75)}.ls.bad b{color:#ffb3ad}
+.ls.mute{opacity:.8}
+body.has-strip .scene:not(#street){padding-top:88px}
+body.has-strip.has-focus .scene:not(#street){padding-top:120px}
+body.has-strip.has-focus .live-strip{top:56px}
+body.has-strip.has-focus .focus-bar{top:86px}
+@media (max-width:760px){body.has-strip.has-focus .scene:not(#street){padding-top:88px}}
+@media (max-width:700px){
+  .live-strip{top:calc(52px + env(safe-area-inset-top));justify-content:flex-start;padding:3px 8px;gap:4px}
+  .ls{font-size:11px;padding:0 8px;height:22px;line-height:20px;flex:1 1 0}
+  .ls-news.mute{display:none}
+  body.has-strip .scene:not(#street),body.has-strip.has-focus .scene:not(#street){padding-top:calc(86px + env(safe-area-inset-top))!important}
+}
+/* desk lock */
+body.desk-locked .vpbtn{filter:grayscale(1);opacity:.7}
+.lockcard{margin:0 max(2vw,14px) 12px;padding:12px 14px;border:1px solid rgba(224,96,90,.55);background:rgba(60,14,14,.55);border-radius:10px;color:#f3d6d3}
+.lockcard b{color:#ffb3ad}.lockcard .btn{margin-left:8px}
+.lockcard.warn{border-color:rgba(217,164,65,.5);background:rgba(60,44,10,.45);color:#f1e2c0}.lockcard.warn b{color:var(--warn)}
+.call.missed{opacity:.55;filter:grayscale(.8)}
+/* plan line on calls */
+.say .pl{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.pl-size,.pl-chase{font-size:12.5px;padding:2px 8px;border-radius:6px;background:rgba(201,169,106,.1);color:var(--ink)}
+.pl-size.bad,.pl-chase.missed{background:rgba(224,96,90,.15);color:#ffb3ad}
+.pl-chase.late{background:rgba(217,164,65,.15);color:var(--warn)}
+/* one-tap trade log */
+.take{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:10px;background:rgba(20,32,51,.5);margin:8px 0}
+.take-row{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+.take label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--ink-2)}
+.take label.ck{flex-direction:row;align-items:center;color:var(--ink);font-size:13px}
+.take input[type=number]{width:110px}
+.take input,.risk-form input,.risk-form select,.cal-form input{background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:7px 9px;min-height:38px}
+.take .why-l input{width:100%}
+.take-lock{margin:0;color:#ffb3ad;font-size:13px}
+.take.done{display:block}
+/* risk office */
+.risk-top{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;padding:0 max(2vw,14px) 14px}
+.risk-top>div{display:grid;gap:4px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.risk-top small{color:var(--gold);font:600 10px Inter;letter-spacing:1.4px;text-transform:uppercase}
+.risk-top b{font:600 22px "JetBrains Mono",monospace;font-variant-numeric:tabular-nums}
+.risk-top span{font-size:12px;color:var(--ink-2)}
+.risk-top .neg b,.risk b.neg{color:var(--short)}.risk-top .pos b{color:var(--long)}
+.rbar{height:6px;border-radius:9px;background:var(--line-2,#1d2839);overflow:hidden}.rbar i{display:block;height:100%;background:var(--blue,#7d9fd9)}
+.rbar.bad i{background:var(--short)}.rbar.ok i{background:var(--long)}.rbar.gold i{background:var(--gold)}
+#risk .tabbed,#macro .tabbed{margin:0 max(2vw,14px) 20px}
+.risk-form{padding:14px 0}.risk-form h3{margin:0}
+.cons{margin:12px 0;padding:10px 12px;border-left:3px solid var(--gold);background:rgba(201,169,106,.07);border-radius:6px;font-size:13.5px}
+.cons.bad{border-left-color:var(--short)}
+@media (max-width:900px){.risk-top{grid-template-columns:repeat(2,minmax(0,1fr))}.risk-top>div:first-child{grid-column:1/-1}}
+/* market room */
+.cal{list-style:none;margin:8px 0;padding:0;display:grid;gap:4px}
+.cal li{display:grid;grid-template-columns:56px 1fr;gap:2px 10px;padding:7px 10px;border-radius:8px;background:var(--panel);border-left:3px solid #3a4760}
+.cal li .sub{grid-column:2;font-size:12px}
+.cal li.red{border-left-color:var(--short)}.cal li.amber{border-left-color:var(--warn)}
+.cal li.past{opacity:.5}
+.cal li.cal-day{display:block;background:none;border:0;color:var(--gold);font:600 11px Inter;letter-spacing:1.4px;text-transform:uppercase;padding:10px 2px 2px}
+.cal .t{font:600 13px "JetBrains Mono",monospace}
+.alert-check{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px}
+#atestState{min-height:1em;margin:4px 0}
+.macro-top{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:0 max(2vw,14px) 14px}
+@media (max-width:900px){.macro-top{grid-template-columns:repeat(2,minmax(0,1fr))}}

@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize as norm } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handle } from './lib/yahoo.js';
+import { getCalendar } from './lib/calendar.js';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), 'public');
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
@@ -12,6 +13,11 @@ const port = process.env.PORT || 3000;
 
 http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
+  if (url.pathname === '/api/calendar') {
+    try { const body = await getCalendar(); res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); }
+    catch (e) { res.writeHead(502, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: String(e.message || e) })); }
+    return;
+  }
   if (url.pathname === '/api/bars') {
     try {
       const body = await handle(Object.fromEntries(url.searchParams));
