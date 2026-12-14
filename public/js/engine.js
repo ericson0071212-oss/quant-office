@@ -124,7 +124,7 @@ export async function loadAll(settings, mode, onProgress) {
 // Built only from setups that had already resolved before this one fired (no peeking),
 // shrunk toward the desk's overall record, then nudged by confluence and grade.
 export const VP_THRESHOLD = 0.6;
-export function scoreAll(sigs) {
+export function scoreAll(sigs, opts = {}) {
   const asc = [...sigs].sort((a, b) => a.t - b.t);
   const done = s => ['win', 'loss', 'timeout'].includes(s.status);
   const endT = s => s.t + ((s.bars || MAXBARS) + 1) * 5 * 60e3;
@@ -144,11 +144,12 @@ export function scoreAll(sigs) {
       if (o.dir === s.dir) agree++; else against++;
     }
     const gradeAdj = { 'A+': 0.06, A: 0.02, B: -0.08, Context: -0.05 }[s.grade] || 0;
-    const adj = Math.min(0.1, agree * 0.05) - against * 0.06 + gradeAdj;
+    const regimeAdj = opts.adjust ? opts.adjust(s) || 0 : 0;
+    const adj = Math.min(0.1, agree * 0.05) - against * 0.06 + gradeAdj + regimeAdj;
     const conf = Math.max(0.05, Math.min(0.9, pHist + adj));
     const R1 = s.zPath ? (Math.abs(s.zEntry) - (s.zExit ?? 0)) / ((s.zStop ?? 3.5) - Math.abs(s.zEntry)) : Math.abs(s.tp1 - s.entry) / Math.abs(s.entry - s.stop);
     s.conf = conf; s.ev = conf * R1 - (1 - conf);
-    s.confWhy = { n: ns, rate: ns ? ws / ns : null, nd, deskRate: nd ? wd / nd : null, agree, against, gradeAdj };
+    s.confWhy = { n: ns, rate: ns ? ws / ns : null, nd, deskRate: nd ? wd / nd : null, agree, against, gradeAdj, regimeAdj }; s.regimeAdj = regimeAdj;
     s.vp = conf >= VP_THRESHOLD && s.ev > 0 && nd >= 5;
   }
   // the VP calls one trade per market per 30 minutes: the first qualifying one

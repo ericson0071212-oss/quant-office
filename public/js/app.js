@@ -11,6 +11,8 @@ import { shotCalls } from './engine.js';
 import { prep } from './ict.js';
 import { DEEP } from './deep.js';
 import * as LV from './live.js';
+import * as IN from './insight.js';
+import { regimeAdjust } from './edge.js';
 
 {
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -524,7 +526,7 @@ async function refreshOnce() {
   const ctxs = {};
   for (const [sym, v] of Object.entries(res.data)) if (v.b.length > 60) ctxs[sym] = makeCtx(sym, v.b, v.d, settings);
   S.ctxs = ctxs;
-  S.sigs = shotCalls(scoreAll(runDesks(ctxs, settings)));
+  S.sigs = shotCalls(scoreAll(runDesks(ctxs, settings), { adjust: s => LV.regimeOn() ? regimeAdjust(s, ctxs[s.sym]) : 0 }));
   S.stats = deskStats(S.sigs);
   S.prox = computeProx(ctxs, settings);
   S.loading = false; S.updated = Date.now();
@@ -566,8 +568,8 @@ function renderScene() {
   else if (S.scene === 'board') renderBoard();
   else if (S.scene === 'ph') renderVP();
   else if (S.scene === 'shot') F.renderShot();
-  else if (S.scene === 'ceo') F.renderCeo();
-  else if (S.scene === 'log') F.renderLog();
+  else if (S.scene === 'ceo') { F.renderCeo(); IN.renderCeoExtra(); }
+  else if (S.scene === 'log') { F.renderLog(); IN.renderLogExtra(); }
   else if (S.scene === 'dir') F.renderDir();
   else if (S.scene === 'garage') F.renderGarage();
   else if (S.scene === 'risk') LV.renderRisk();
@@ -693,11 +695,12 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && S.
 // ---------- v3 floors ----------
 function celebrateCar(name) { vpChime(); toast(`Milestone unlocked: ${name}!`, true); document.body.classList.add('confetti'); setTimeout(() => document.body.classList.remove('confetti'), 4000); }
 F.initFloors({ S, settings, store, go, toast, fmtP, when, status, symsOn, validity, planLine, celebrateCar,
-  onFocus: () => { badges(); S.built = null; }, onJournal: () => badges() });
+  onFocus: () => { badges(); S.built = null; }, onJournal: () => { badges(); LV.update(); if (S.scene === 'log') IN.renderLogExtra(); } });
 F.logEvents(); F.ceoEvents(); F.garageEvents(); F.dirEvents();
 LV.initLive({ S, settings, store, go, toast, fmtP, when, validity, notify, tone, vpChime, unlockAudio,
-  onJournal: () => { badges(); if (S.scene === 'log') F.renderLog(); }, refreshView: () => { if (S.view) openView(S.view, true); },
-  sessionNow: () => sessionAt(Date.now(), settings.sessions) });
+  onJournal: () => { badges(); if (S.scene === 'log') { F.renderLog(); IN.renderLogExtra(); } }, refreshView: () => { if (S.view) openView(S.view, true); },
+  sessionNow: () => sessionAt(Date.now(), settings.sessions), renderRiskExtra: () => IN.renderRiskExtra(), afterUpdate: () => IN.syncGarage() });
+IN.initInsight({ S, settings, store, toast, when, go, sessionNow: () => sessionAt(Date.now(), settings.sessions), focusActive: () => F.focusActive(), celebrateCar, refresh });
 
 // ---------- floor previews on the street ----------
 const TIP = { risk: 'Morgan guards your Lucid limits and locks the desk when one is hit.', macro: 'Nadia reads the day: news, regime, volatility, levels and cross-asset flow.', ph: 'Vivian calls only setups at 60%+ confidence with positive expectancy.', shot: 'Dominic: NQ and ES only, quant desks only.', ceo: 'Harper sets the session focus and runs your debriefs.', log: 'Quinn logs your trades and reviews the rights and wrongs.', lab: 'Six math-model desks from published research.', board: 'Every setup from every desk, live.', ict: 'Sweeps, structure, FVGs, Silver Bullet, SMT, A+.', quant: 'Turtle, trend, mean reversion, VWAP, ORB, pairs.', lobby: 'Enter the building.', dir: 'Search and filter everything.', garage: 'TLX, then the Mustang, then the M2 Competition.' };

@@ -173,6 +173,8 @@
       <section class="ceo-chat"><ol id="ceoLog" aria-live="polite"></ol><div class="quick" id="ceoQuick"></div>
         <form id="ceoForm" autocomplete="off"><input name="q" placeholder="Talk to Harper: plan, debrief, stats, or log a trade" maxlength="400"><button class="btn primary">Send</button></form></section>
     </div>
+    <section class="ceo-prep tabbed" data-tabkey="prep"><div class="tabs" role="tablist" data-tabkey="prep"><button role="tab" data-tab="check" aria-selected="true">Pre-market checklist</button><button role="tab" data-tab="board" aria-selected="false">Board meeting</button><button role="tab" data-tab="mood" aria-selected="false">Mood and sleep</button></div>
+      <div class="tabp" data-pane="check"><div id="ceoCheck"></div></div><div class="tabp" data-pane="board" hidden><div id="ceoBoard"></div></div><div class="tabp" data-pane="mood" hidden><div id="ceoMood"></div></div></section>
     <section class="ceo-hist"><h3>Past debriefs</h3><ol id="ceoHist"></ol></section>
   </section>
 
@@ -208,11 +210,12 @@
       <div class="tl-main">
         <div class="tl-stats" id="tlStats"></div>
         <div class="tl-curve" id="tlCurve"></div>
-        <div class="tabbed" data-tabkey="tl"><div class="tabs" role="tablist" data-tabkey="tl"><button role="tab" data-tab="review" aria-selected="true">Review</button><button role="tab" data-tab="trades" aria-selected="false">All trades</button><button role="tab" data-tab="patterns" aria-selected="false">Patterns</button><button role="tab" data-tab="lessons" aria-selected="false">Lessons</button></div>
+        <div class="tabbed" data-tabkey="tl"><div class="tabs" role="tablist" data-tabkey="tl"><button role="tab" data-tab="review" aria-selected="true">Review</button><button role="tab" data-tab="trades" aria-selected="false">All trades</button><button role="tab" data-tab="patterns" aria-selected="false">Patterns</button><button role="tab" data-tab="lessons" aria-selected="false">Lessons</button><button role="tab" data-tab="score" aria-selected="false">Scorecard</button><button role="tab" data-tab="edge" aria-selected="false">Edge map</button><button role="tab" data-tab="whys" aria-selected="false">Your whys</button></div>
         <div class="tabp" data-pane="review"><div class="tl-review" id="tlReview"></div></div>
         <div class="tabp" data-pane="trades" hidden><div class="scroll"><table class="tl-table"><thead><tr><th>Time (NY)</th><th>Market</th><th>Side</th><th class="n">Entry</th><th class="n">Exit</th><th class="n">P&amp;L</th><th class="n">R</th><th>Review</th></tr></thead><tbody id="tlTrades"></tbody></table></div></div>
         <div class="tabp" data-pane="patterns" hidden><div class="tl-mistakes" id="tlMistakes"></div></div>
-        <div class="tabp" data-pane="lessons" hidden><ol class="lessons" id="tlLessons"></ol></div></div>
+        <div class="tabp" data-pane="lessons" hidden><ol class="lessons" id="tlLessons"></ol></div>
+        <div class="tabp" data-pane="score" hidden><div id="tlScore"></div></div><div class="tabp" data-pane="edge" hidden><div id="tlEdge"></div></div><div class="tabp" data-pane="whys" hidden><div id="tlWhys"></div></div></div>
       </div>
     </div>
   </section>

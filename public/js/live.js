@@ -3,14 +3,14 @@
 import { INSTR, INSTRUMENTS } from './config.js';
 import { ny, hhmm, toMin, tradingDay } from './time.js';
 import { calc } from './journal.js';
-import { freshness, EVAL_PLANS, DEFAULT_EVAL, planOf, evalState, sizePlan, chase, invalidation, fallbackEvents, parseFF, newsWindow, netPnl } from './edge.js';
+import { freshness, EVAL_PLANS, DEFAULT_EVAL, planOf, evalState, sizePlan, chase, invalidation, fallbackEvents, parseFF, newsWindow, netPnl, tilt, edgeMap, macroConflict } from './edge.js';
 
 let A;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const usd = v => v == null || !isFinite(v) ? '—' : (v < 0 ? '−$' : '$') + Math.abs(Math.round(v)).toLocaleString('en-US');
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-const DEF_CFG = { newsPause: true, before: 10, after: 10, wake: true, sessionChecks: true };
+const DEF_CFG = { newsPause: true, before: 10, after: 10, wake: true, sessionChecks: true, regime: true, edgeMute: true, tiltLock: true };
 const L = { cal: [], calSrc: 'none', calAt: 0, fresh: null, ev: null, wake: null, lastGateMsg: 0 };
 
 export const cfg = () => ({ ...DEF_CFG, ...A.store.get('liveCfg', {}) });
@@ -37,10 +37,13 @@ export function update() {
   const S = A.S;
   L.fresh = freshness({ ctxs: S.ctxs, now: Date.now(), mode: S.modeUsed, updated: S.updated });
   L.ev = evalState(trades(), evalCfg(), rules());
+  L.tilt = tilt(trades(), { now: Date.now(), sessions: A.settings.sessions, fees: evalCfg().fees, manual: A.store.get('cooldown', null) });
+  L.edge = edgeMap(trades(), { fees: evalCfg().fees, sessions: A.settings.sessions });
   renderStrip();
   document.body.classList.toggle('desk-locked', !!locked());
   if (S.scene === 'risk') renderRisk();
   if (S.scene === 'macro') renderMacro();
+  A.afterUpdate?.();
 }
 export function locked() {
   const ev = L.ev; if (!ev?.lock || evalCfg().lock === false) return null;
@@ -48,6 +51,12 @@ export function locked() {
   return ev.lock;
 }
 export const fresh = () => L.fresh;
+export const tiltNow = () => L.tilt;
+export const edgeNow = () => L.edge;
+export const regimeOn = () => A ? cfg().regime !== false : true;
+export const setTape = t => { L.tape = t; };
+export const tape = () => L.tape;
+export function cooldown() { return cfg().tiltLock !== false ? L.tilt?.cooldown || null : null; }
 export const evalNow = () => L.ev;
 function news() { const c = cfg(); return newsWindow(L.cal, Date.now(), { before: c.before, after: c.after }); }
 
@@ -59,7 +68,9 @@ function renderStrip() {
   d.innerHTML = f.level === 'sim' ? '<b>SIMULATED PRICES</b> not the real market' : f.level === 'closed' ? `<b>Market closed</b>${f.lastT ? ' · last bar ' + hhmm(f.lastT) : ''}` :
     f.lastT ? `<b>${f.level === 'stale' ? 'STALE DATA' : 'Data'}</b> as of ${hhmm(f.lastT)} · ${Math.round(f.age)}m behind` : '<b>No data</b>';
   d.title = f.why || 'Yahoo futures bars run about 10 minutes behind CME. Confirm on your broker before acting.';
+  const cd = cooldown();
   if (lk) { r.className = 'ls ls-risk bad'; r.innerHTML = `<b>DESK LOCKED</b> ${esc(lk.why)}`; }
+  else if (cd) { r.className = 'ls ls-risk warn'; r.innerHTML = `<b>COOLDOWN ${Math.ceil((cd.until - Date.now()) / 60e3)}m</b> ${esc(cd.why)}`; }
   else { r.className = 'ls ls-risk ' + (ev.warn ? 'warn' : ev.dayPnl > 0 ? 'ok' : ''); r.innerHTML = `<b>Day ${usd(ev.dayPnl)}</b> / −${usd(ev.dayLimit).replace('$', '$')} · DD room ${usd(ev.room)}`; }
   if (n.active && c.newsPause) { nw.className = 'ls ls-news bad'; nw.innerHTML = `<b>NEWS PAUSE</b> ${esc(n.active.title)} ${hhmm(n.active.t)}`; nw.hidden = false; }
   else if (n.next && n.minsTo < 180) { nw.className = 'ls ls-news ' + (n.minsTo < 30 ? 'warn' : ''); nw.innerHTML = `<b>${esc(short(n.next.title))}</b> ${hhmm(n.next.t)} · in ${n.minsTo < 60 ? Math.round(n.minsTo) + 'm' : (n.minsTo / 60).toFixed(1) + 'h'}`; nw.hidden = false; }
@@ -71,7 +82,9 @@ const short = t => t.length > 22 ? t.slice(0, 21) + '…' : t;
 // Returns why an alert should NOT reach your phone right now, or null to let it through.
 export function gate(s) {
   const lk = locked(); if (lk) return `Desk locked: ${lk.why}`;
+  const cd = cooldown(); if (cd) return `Cooldown: ${cd.why}, ${Math.ceil((cd.until - Date.now()) / 60e3)} min left`;
   const n = news(), c = cfg();
+  if (c.edgeMute && L.edge?.ready && L.edge.muteHours.includes(ny(Date.now()).hh)) return `Muted: you lose money in the ${ny(Date.now()).hh}:00 hour`;
   if (c.newsPause && n.active) return `News pause: ${n.active.title} at ${hhmm(n.active.t)}`;
   if (L.fresh && (L.fresh.level === 'stale' || L.fresh.level === 'sim')) return L.fresh.level === 'sim' ? 'Simulated data' : `Stale data: ${L.fresh.why}`;
   const ch = chase(s, A.S.ctxs[s.sym]?.b.at(-1).c); if (ch.state === 'missed') return 'Already ran past 1R';
@@ -87,11 +100,12 @@ export function plan(s) {
   return sizePlan(s, { riskUsd: risk, maxMicro });
 }
 export function planExtra(s) {
-  if (s.zPath || s.stop == null) return '';
+  if (s.zPath || s.stop == null || ['win', 'loss', 'timeout', 'unfilled'].includes(s.status)) return '';
   const p = plan(s), ch = chase(s, A.S.ctxs[s.sym]?.b.at(-1).c);
   const size = !p ? '' : p.tooBig ? `<span class="pl-size bad">Stop is too wide for your ${usd(rules().risk)} risk: skip it.</span>` : `<span class="pl-size">Size: <b>${p.micro} ${esc(p.microSym)}</b> (${usd(p.micro * p.perMicro)} risk)${p.mini ? ` or ${p.mini} ${esc(s.sym)}` : ''}</span>`;
   const chTxt = ch.state === 'missed' || ch.state === 'late' ? `<span class="pl-chase ${ch.state}">${ch.state === 'missed' ? 'MISSED IT · ' : 'LATE · '}${esc(ch.msg)}</span>` : '';
-  return `${size}${chTxt}`;
+  const mc = macroConflict(s, L.tape), rg = s.regime && s.regimeAdj ? `<span class="pl-rg ${s.regimeAdj > 0 ? 'up' : 'dn'}">${esc(s.regime)} day ${s.regimeAdj > 0 ? '+' : '−'}${Math.round(Math.abs(s.regimeAdj) * 100)}</span>` : '';
+  return `${size}${chTxt}${rg}${mc.length ? `<span class="pl-chase late">Macro fights it: ${esc(mc.join('; '))}</span>` : ''}`;
 }
 export function chaseState(s) { return chase(s, A.S.ctxs[s.sym]?.b.at(-1).c); }
 export function alertBody(s, base) {
@@ -254,7 +268,7 @@ function events() {
   });
 }
 async function alertTest(kind) {
-  const st = $('#atestState'), f = $('#setForm'), say = t => { if (st) st.textContent = t; };
+  const st = $('#atestState'), f = $('#setForm'), say = t => { if (st) st.textContent = t; A.store.set('alertTested', ny(Date.now()).date); };
   try { A.unlockAudio && await A.unlockAudio(); } catch {}
   if (kind === 'sound') { A.vpChime(); say('Played the VP chime. If you heard nothing, check the ringer switch and volume, and turn Sound on above.'); return; }
   if (kind === 'notify') {
