@@ -27,7 +27,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('qo.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('qo.' + k, JSON.stringify(v)); } catch {} },
 };
-const DEF = { mode: 'live', instruments: INSTRUMENTS.map(i => i.sym), sessions: DEFAULT_SESSIONS, sound: true, notify: true, ntfy: '', muted: [], alertSyms: ['NQ', 'ES', 'YM', 'RTY', 'GC', 'SI', 'CL'], notifyLevel: 'tiered', focusOnly: true, mentor: true, watchAlerts: true, ltf: true, quota: CO.QUOTA.n, calloutsV: 1 };
+const DEF = { mode: 'live', instruments: INSTRUMENTS.map(i => i.sym), sessions: DEFAULT_SESSIONS, sound: true, notify: true, ntfy: '', muted: [], alertSyms: ['NQ', 'ES', 'YM', 'RTY', 'GC', 'SI', 'CL'], notifyLevel: 'tiered', focusOnly: true, mentor: true, watchAlerts: true, ltf: true, quota: CO.QUOTA.n };
 const settings = { ...DEF, ...store.get('settings', {}) };
 // Callouts plan (Dec 14): bring saved settings onto the new defaults once.
 if (!(settings.calloutsV >= 1)) {
